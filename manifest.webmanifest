@@ -1,0 +1,16 @@
+{
+  "name": "屏山商品症狀查詢",
+  "short_name": "屏山查詢",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f4efe6",
+  "theme_color": "#1f6b4a",
+  "lang": "zh-Hant",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
