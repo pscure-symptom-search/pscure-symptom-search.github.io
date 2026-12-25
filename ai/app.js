@@ -369,7 +369,7 @@
       excludeBaihua: !!(els.excludeBaihua && els.excludeBaihua.checked),
       includeSpine: !!(els.includeSpine && els.includeSpine.checked),
       includePoju: !!(els.includePoju && els.includePoju.checked),
-      limit: Number(els.poolSize && els.poolSize.value) || 100
+      limit: Number(els.poolSize && els.poolSize.value) || 80
     };
   }
 
@@ -454,6 +454,16 @@
     if (els.query) localStorage.setItem(STORAGE.lastQuery, els.query.value || "");
   }
 
+  function restoredPoolSize() {
+    var saved = localStorage.getItem(STORAGE.poolSize);
+    if (saved === "60") saved = "80";
+    if (saved !== "80" && saved !== "100" && saved !== "150") saved = "80";
+    if (localStorage.getItem(STORAGE.poolSize) !== saved) {
+      localStorage.setItem(STORAGE.poolSize, saved);
+    }
+    return saved;
+  }
+
   function restoreSettings() {
     localStorage.removeItem("pscure-ai.detectedModels");
     if (els.apiKey) els.apiKey.value = localStorage.getItem(STORAGE.apiKey) || "";
@@ -471,7 +481,7 @@
     if (els.includeSpine) els.includeSpine.checked = includeSpine == null ? true : includeSpine === "1";
     var includePoju = localStorage.getItem(STORAGE.includePoju);
     if (els.includePoju) els.includePoju.checked = includePoju == null ? true : includePoju === "1";
-    if (els.poolSize) els.poolSize.value = localStorage.getItem(STORAGE.poolSize) || "100";
+    if (els.poolSize) els.poolSize.value = restoredPoolSize();
     if (els.query) els.query.value = localStorage.getItem(STORAGE.lastQuery) || "";
     syncClueChips();
     syncGenerationControlsUi();
