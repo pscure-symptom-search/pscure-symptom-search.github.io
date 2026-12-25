@@ -393,14 +393,15 @@ const poolOptionValues = [...poolSelectMatch[1].matchAll(/<option value="([^"]+)
 assert.deepEqual(poolOptionValues, ["80", "100", "150"], "pool-size options should be 80, 100, and 150");
 assert.match(poolSelectMatch[1], /<option value="80" selected>80 筆送給 AI 篩選<\/option>/);
 assert.ok(!aiHtml.includes('value="60"'), "retired 60-item pool size should be removed from the dropdown");
-assert.match(aiHtml, /href="app\.css\?v=20261225-13"/, "ai/index.html should cache-bust app.css");
-assert.match(aiHtml, /src="gemini\.js\?v=20261225-13"/, "ai/index.html should cache-bust gemini.js");
-assert.match(aiHtml, /src="app\.js\?v=20261225-13"/, "ai/index.html should cache-bust app.js");
-assert.match(aiHtml, /src="\.\.\/js\/zh\.js\?v=20261225-13"/, "ai/index.html should cache-bust zh.js");
-assert.match(aiHtml, /src="\.\.\/js\/synonyms\.js\?v=20261225-13"/, "ai/index.html should cache-bust synonyms.js");
-assert.match(aiHtml, /src="\.\.\/js\/search\.js\?v=20261225-13"/, "ai/index.html should cache-bust search.js");
-assert.match(aiHtml, /src="retrieve\.js\?v=20261225-13"/, "ai/index.html should cache-bust retrieve.js");
-assert.ok(!aiHtml.includes("20261225-12"), "ai/index.html should bump cache-busters from 20261225-12 to 20261225-13");
+assert.match(aiHtml, /href="app\.css\?v=20261225-14"/, "ai/index.html should cache-bust app.css");
+assert.match(aiHtml, /src="gemini\.js\?v=20261225-14"/, "ai/index.html should cache-bust gemini.js");
+assert.match(aiHtml, /src="app\.js\?v=20261225-14"/, "ai/index.html should cache-bust app.js");
+assert.match(aiHtml, /src="\.\.\/js\/zh\.js\?v=20261225-14"/, "ai/index.html should cache-bust zh.js");
+assert.match(aiHtml, /src="\.\.\/js\/synonyms\.js\?v=20261225-14"/, "ai/index.html should cache-bust synonyms.js");
+assert.match(aiHtml, /src="\.\.\/js\/search\.js\?v=20261225-14"/, "ai/index.html should cache-bust search.js");
+assert.match(aiHtml, /src="retrieve\.js\?v=20261225-14"/, "ai/index.html should cache-bust retrieve.js");
+assert.ok(!aiHtml.includes("20261225-13"), "ai/index.html should bump cache-busters from 20261225-13 to 20261225-14");
+assert.ok(!aiHtml.includes("20261225-12"), "ai/index.html should not keep older cache-busters");
 assert.ok(!aiHtml.includes("20261225-11"), "ai/index.html should not keep older cache-busters");
 assert.match(aiHtml, /id="photo-tongue"/);
 assert.match(aiHtml, /id="photo-face"/);
@@ -417,35 +418,70 @@ assert.ok(
 );
 assert.match(aiHtml, /點選補充體感（幫助 AI 區分寒熱虛實）：/);
 assert.match(aiHtml, /class="clue-bar"/);
-[
+const expectedClues = [
   "怕冷無汗",
   "怕冷有汗",
   "發熱咽痛",
+  "忽冷忽熱",
   "清涕白痰",
   "黃涕黃痰",
   "有停水感",
   "口渴喜冷飲",
   "口淡喜熱飲",
   "手腳冰冷",
+  "燥熱盜汗",
   "口苦煩躁",
   "脹氣便軟",
+  "便祕乾硬",
+  "夜尿頻多",
   "容易疲倦",
   "睡不好易醒",
-  "壓力大情緒悶"
-].forEach((clue) => {
+  "壓力大情緒悶",
+  "固定刺痛／血塊"
+];
+expectedClues.forEach((clue) => {
   assert.match(
     aiHtml,
-    new RegExp('<button type="button" class="clue-chip" data-clue="' + clue + '"'),
+    new RegExp('<button type="button" class="clue-chip" data-clue="' + clue + '" aria-pressed="false">' + clue + "</button>"),
     "ai/index.html should include clue chip " + clue
   );
 });
+const clueBarMatch = aiHtml.match(/<div class="clue-bar" id="clue-bar">([\s\S]*?)<\/div>/);
+assert.ok(clueBarMatch, "clue-bar should exist");
+const clueChipValues = [...clueBarMatch[1].matchAll(/<button type="button" class="clue-chip" data-clue="([^"]+)" aria-pressed="false">([^<]+)<\/button>/g)];
+assert.equal(clueChipValues.length, 19, "clue-bar should include all 19 clinical clue chips");
+assert.deepEqual(
+  clueChipValues.map((match) => match[1]),
+  expectedClues,
+  "clue chips should stay in the clinical differentiation order"
+);
+assert.ok(
+  clueChipValues.every((match) => match[1] === match[2]),
+  "each clue chip label should match its data-clue value"
+);
 assert.ok(
   /<textarea id="query"[\s\S]*<\/textarea>\s*<div class="clue-bar"/.test(aiHtml),
   "clue chips should sit directly below the symptom textarea"
 );
 assert.ok(
+  /data-clue="發熱咽痛"[\s\S]*data-clue="忽冷忽熱"[\s\S]*data-clue="清涕白痰"/.test(aiHtml),
+  "忽冷忽熱 should sit with the exterior cold/heat clue chips"
+);
+assert.ok(
   /data-clue="黃涕黃痰"[\s\S]*data-clue="有停水感"[\s\S]*data-clue="口渴喜冷飲"/.test(aiHtml),
   "有停水感 should sit with the dampness/phlegm clue chips"
+);
+assert.ok(
+  /data-clue="手腳冰冷"[\s\S]*data-clue="燥熱盜汗"[\s\S]*data-clue="口苦煩躁"/.test(aiHtml),
+  "燥熱盜汗 should sit with the heat/cold interior clue chips"
+);
+assert.ok(
+  /data-clue="脹氣便軟"[\s\S]*data-clue="便祕乾硬"[\s\S]*data-clue="夜尿頻多"[\s\S]*data-clue="容易疲倦"/.test(aiHtml),
+  "便祕乾硬 and 夜尿頻多 should sit with the bowel and urinary clue chips"
+);
+assert.ok(
+  /data-clue="壓力大情緒悶"[\s\S]*data-clue="固定刺痛／血塊"/.test(aiHtml),
+  "固定刺痛／血塊 should be the last clue chip"
 );
 
 const aiApp = fs.readFileSync(path.join(root, "ai/app.js"), "utf8");
@@ -678,6 +714,13 @@ assert.equal(clueHelpers.appendClueToQuery("腰痠背痛、有停水感", "有�
 assert.equal(clueHelpers.removeClueFromQuery("腰痠背痛、有停水感", "有停水感"), "腰痠背痛");
 assert.equal(clueHelpers.removeClueFromQuery("有停水感", "有停水感"), "");
 assert.equal(clueHelpers.queryHasClue("腰痠背痛、有停水感", "有停水感"), true);
+assert.equal(clueHelpers.appendClueToQuery("", "固定刺痛／血塊"), "固定刺痛／血塊");
+assert.equal(clueHelpers.appendClueToQuery("腰痠背痛", "固定刺痛／血塊"), "腰痠背痛、固定刺痛／血塊");
+assert.equal(clueHelpers.appendClueToQuery("腰痠背痛、固定刺痛／血塊", "固定刺痛／血塊"), "腰痠背痛、固定刺痛／血塊");
+assert.equal(clueHelpers.removeClueFromQuery("腰痠背痛、固定刺痛／血塊", "固定刺痛／血塊"), "腰痠背痛");
+assert.equal(clueHelpers.removeClueFromQuery("固定刺痛／血塊", "固定刺痛／血塊"), "");
+assert.equal(clueHelpers.queryHasClue("腰痠背痛、固定刺痛／血塊", "固定刺痛／血塊"), true);
+assert.equal(clueHelpers.queryHasClue("腰痠背痛、固定刺痛／血塊", "固定刺痛/血塊"), false, "half-width slash must not match the 固定刺痛／血塊 clue");
 assert.match(aiApp, /開啟商品頁/);
 assert.match(aiApp, /class="link-btn"/);
 assert.match(aiApp, /target="_blank"/);
