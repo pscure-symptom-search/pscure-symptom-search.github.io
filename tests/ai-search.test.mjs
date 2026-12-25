@@ -352,14 +352,14 @@ const poolOptionValues = [...poolSelectMatch[1].matchAll(/<option value="([^"]+)
 assert.deepEqual(poolOptionValues, ["80", "100", "150"], "pool-size options should be 80, 100, and 150");
 assert.match(poolSelectMatch[1], /<option value="80" selected>80 筆送給 AI 篩選<\/option>/);
 assert.ok(!aiHtml.includes('value="60"'), "retired 60-item pool size should be removed from the dropdown");
-assert.match(aiHtml, /href="app\.css\?v=20261225-11"/, "ai/index.html should cache-bust app.css");
-assert.match(aiHtml, /src="gemini\.js\?v=20261225-11"/, "ai/index.html should cache-bust gemini.js");
-assert.match(aiHtml, /src="app\.js\?v=20261225-11"/, "ai/index.html should cache-bust app.js");
-assert.match(aiHtml, /src="\.\.\/js\/zh\.js\?v=20261225-11"/, "ai/index.html should cache-bust zh.js");
-assert.match(aiHtml, /src="\.\.\/js\/synonyms\.js\?v=20261225-11"/, "ai/index.html should cache-bust synonyms.js");
-assert.match(aiHtml, /src="\.\.\/js\/search\.js\?v=20261225-11"/, "ai/index.html should cache-bust search.js");
-assert.match(aiHtml, /src="retrieve\.js\?v=20261225-11"/, "ai/index.html should cache-bust retrieve.js");
-assert.ok(!aiHtml.includes("20261225-10"), "ai/index.html should bump cache-busters from 20261225-10 to 20261225-11");
+assert.match(aiHtml, /href="app\.css\?v=20261225-12"/, "ai/index.html should cache-bust app.css");
+assert.match(aiHtml, /src="gemini\.js\?v=20261225-12"/, "ai/index.html should cache-bust gemini.js");
+assert.match(aiHtml, /src="app\.js\?v=20261225-12"/, "ai/index.html should cache-bust app.js");
+assert.match(aiHtml, /src="\.\.\/js\/zh\.js\?v=20261225-12"/, "ai/index.html should cache-bust zh.js");
+assert.match(aiHtml, /src="\.\.\/js\/synonyms\.js\?v=20261225-12"/, "ai/index.html should cache-bust synonyms.js");
+assert.match(aiHtml, /src="\.\.\/js\/search\.js\?v=20261225-12"/, "ai/index.html should cache-bust search.js");
+assert.match(aiHtml, /src="retrieve\.js\?v=20261225-12"/, "ai/index.html should cache-bust retrieve.js");
+assert.ok(!aiHtml.includes("20261225-11"), "ai/index.html should bump cache-busters from 20261225-11 to 20261225-12");
 assert.match(aiHtml, /點選補充體感（幫助 AI 區分寒熱虛實）：/);
 assert.match(aiHtml, /class="clue-bar"/);
 [
@@ -368,6 +368,7 @@ assert.match(aiHtml, /class="clue-bar"/);
   "發熱咽痛",
   "清涕白痰",
   "黃涕黃痰",
+  "有停水感",
   "口渴喜冷飲",
   "口淡喜熱飲",
   "手腳冰冷",
@@ -386,6 +387,10 @@ assert.match(aiHtml, /class="clue-bar"/);
 assert.ok(
   /<textarea id="query"[\s\S]*<\/textarea>\s*<div class="clue-bar"/.test(aiHtml),
   "clue chips should sit directly below the symptom textarea"
+);
+assert.ok(
+  /data-clue="黃涕黃痰"[\s\S]*data-clue="有停水感"[\s\S]*data-clue="口渴喜冷飲"/.test(aiHtml),
+  "有停水感 should sit with the dampness/phlegm clue chips"
 );
 
 const aiApp = fs.readFileSync(path.join(root, "ai/app.js"), "utf8");
@@ -564,6 +569,32 @@ assert.match(aiApp, /function syncClueChips\(/);
 assert.match(aiApp, /els\.query\.addEventListener\("input"[\s\S]*syncClueChips\(\)/);
 assert.match(aiApp, /els\.clueBar\.addEventListener\("click"/);
 assert.match(aiApp, /aria-pressed/);
+
+function loadClueHelpersFromApp() {
+  const start = aiApp.indexOf("function queryHasClue(");
+  const end = aiApp.indexOf("function persistSettings()");
+  assert.ok(start >= 0 && end > start, "clue query helpers should remain in ai/app.js");
+  const sandbox = {};
+  vm.createContext(sandbox);
+  vm.runInContext(
+    [
+      aiApp.slice(start, end),
+      "this.appendClueToQuery = appendClueToQuery;",
+      "this.removeClueFromQuery = removeClueFromQuery;",
+      "this.queryHasClue = queryHasClue;"
+    ].join("\n"),
+    sandbox
+  );
+  return sandbox;
+}
+
+const clueHelpers = loadClueHelpersFromApp();
+assert.equal(clueHelpers.appendClueToQuery("", "有停水感"), "有停水感");
+assert.equal(clueHelpers.appendClueToQuery("腰痠背痛", "有停水感"), "腰痠背痛、有停水感");
+assert.equal(clueHelpers.appendClueToQuery("腰痠背痛、有停水感", "有停水感"), "腰痠背痛、有停水感");
+assert.equal(clueHelpers.removeClueFromQuery("腰痠背痛、有停水感", "有停水感"), "腰痠背痛");
+assert.equal(clueHelpers.removeClueFromQuery("有停水感", "有停水感"), "");
+assert.equal(clueHelpers.queryHasClue("腰痠背痛、有停水感", "有停水感"), true);
 assert.match(aiApp, /開啟商品頁/);
 assert.match(aiApp, /class="link-btn"/);
 assert.match(aiApp, /target="_blank"/);
