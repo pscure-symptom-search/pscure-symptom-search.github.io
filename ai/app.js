@@ -4,7 +4,6 @@
     model: "pscure-ai.model",
     customModel: "pscure-ai.customModel",
     detectedModels: "pscure-ai.detectedModels",
-    temperature: "pscure-ai.temperature",
     thinkingLevel: "pscure-ai.thinkingLevel",
     excludeBaihua: "pscure-ai.excludeBaihua",
     includeSpine: "pscure-ai.includeSpine",
@@ -63,9 +62,7 @@
     modelSelect: document.getElementById("model-select"),
     customModel: document.getElementById("custom-model"),
     thinkingLevel: document.getElementById("thinking-level"),
-    temperature: document.getElementById("temperature"),
-    tempValue: document.getElementById("temp-value"),
-    tempChips: document.getElementById("temp-chips"),
+    thinkingControls: document.getElementById("thinking-controls"),
     testConnection: document.getElementById("test-connection"),
     detectModels: document.getElementById("detect-models"),
     testFeedback: document.getElementById("test-feedback"),
@@ -237,6 +234,15 @@
     return selected;
   }
 
+  function syncGenerationControlsUi() {
+    var Gemini = geminiApi();
+    var useThinking = !!(Gemini && Gemini.usesThinkingLevel && Gemini.usesThinkingLevel(currentModel()));
+    if (els.thinkingControls) {
+      if (useThinking) els.thinkingControls.classList.remove("hidden");
+      else els.thinkingControls.classList.add("hidden");
+    }
+  }
+
   function knownModelValues() {
     var values = Object.create(null);
     Array.prototype.forEach.call(els.modelSelect.options, function (opt) {
@@ -265,6 +271,7 @@
       els.modelSelect.value = selected;
     }
     els.customModel.classList.toggle("hidden", els.modelSelect.value !== "custom");
+    syncGenerationControlsUi();
   }
 
   function restoreModelSelection(savedModel, savedCustom) {
@@ -288,19 +295,7 @@
     els.customModel.classList.toggle("hidden", els.modelSelect.value !== "custom");
     if (savedModel && model !== savedModel) localStorage.setItem(STORAGE.model, els.modelSelect.value);
     if (savedCustom && custom !== savedCustom) localStorage.setItem(STORAGE.customModel, custom);
-  }
-
-  function currentTemperature() {
-    var value = Number(els.temperature.value);
-    return isFinite(value) ? value : 1.0;
-  }
-
-  function updateTempUi() {
-    var value = currentTemperature().toFixed(1);
-    els.tempValue.textContent = value;
-    Array.prototype.forEach.call(els.tempChips.querySelectorAll(".chip"), function (btn) {
-      btn.classList.toggle("active", btn.getAttribute("data-temp") === value);
-    });
+    syncGenerationControlsUi();
   }
 
   function updateStatusPill() {
@@ -333,7 +328,6 @@
     localStorage.setItem(STORAGE.apiKey, els.apiKey.value || "");
     localStorage.setItem(STORAGE.model, geminiApi().migrateSavedModel(els.modelSelect.value) || defaultModel());
     localStorage.setItem(STORAGE.customModel, geminiApi().migrateSavedModel(els.customModel.value || ""));
-    localStorage.setItem(STORAGE.temperature, String(currentTemperature()));
     localStorage.setItem(STORAGE.thinkingLevel, currentThinkingLevel());
     localStorage.setItem(STORAGE.excludeBaihua, els.excludeBaihua.checked ? "1" : "0");
     localStorage.setItem(STORAGE.includeSpine, els.includeSpine.checked ? "1" : "0");
@@ -345,8 +339,6 @@
   function restoreSettings() {
     els.apiKey.value = localStorage.getItem(STORAGE.apiKey) || "";
     restoreModelSelection(localStorage.getItem(STORAGE.model), localStorage.getItem(STORAGE.customModel));
-    var temp = localStorage.getItem(STORAGE.temperature);
-    els.temperature.value = temp == null ? "0.3" : temp;
     var thinking = localStorage.getItem(STORAGE.thinkingLevel);
     els.thinkingLevel.value = geminiApi().normalizeThinkingLevel
       ? geminiApi().normalizeThinkingLevel(thinking || defaultThinkingLevel())
@@ -359,7 +351,7 @@
     els.includePoju.checked = includePoju == null ? true : includePoju === "1";
     els.poolSize.value = localStorage.getItem(STORAGE.poolSize) || "100";
     els.query.value = localStorage.getItem(STORAGE.lastQuery) || "";
-    updateTempUi();
+    syncGenerationControlsUi();
   }
 
   function retrieveNow() {
@@ -539,7 +531,7 @@
       model: model,
       systemPrompt: els.systemPrompt.value || DEFAULT_PROMPT,
       userText: window.PscureAiGemini.buildUserPrompt(els.query.value, retrieval),
-      temperature: currentTemperature(),
+      temperature: 1.0,
       thinkingLevel: currentThinkingLevel()
     });
 
@@ -736,20 +728,13 @@
     els.modelSelect.addEventListener("change", function () {
       els.customModel.classList.toggle("hidden", els.modelSelect.value !== "custom");
       persistSettings();
+      syncGenerationControlsUi();
     });
-    els.customModel.addEventListener("input", persistSettings);
+    els.customModel.addEventListener("input", function () {
+      persistSettings();
+      syncGenerationControlsUi();
+    });
     els.thinkingLevel.addEventListener("change", persistSettings);
-    els.temperature.addEventListener("input", function () {
-      updateTempUi();
-      persistSettings();
-    });
-    els.tempChips.addEventListener("click", function (ev) {
-      var btn = ev.target.closest("[data-temp]");
-      if (!btn) return;
-      els.temperature.value = btn.getAttribute("data-temp");
-      updateTempUi();
-      persistSettings();
-    });
     els.testConnection.addEventListener("click", testConnection);
     els.detectModels.addEventListener("click", function () {
       detectAvailableModels();
@@ -797,6 +782,7 @@
     renderPresetSelect();
     els.systemPrompt.value = activePreset().text || DEFAULT_PROMPT;
     bindEvents();
+    syncGenerationControlsUi();
     updateStatusPill();
 
     fetch("../data/products.json", { cache: "no-cache" })

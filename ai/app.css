@@ -135,7 +135,7 @@ textarea { resize: vertical; min-height: 128px; }
   margin-top: 12px;
 }
 
-.toggle-row, .pool-row, .temp-row {
+.toggle-row, .pool-row {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -157,13 +157,13 @@ textarea { resize: vertical; min-height: 128px; }
   line-height: 1.35;
 }
 
-.pool-row label, .temp-row label, .settings-grid label {
+.pool-row label, .settings-grid label {
   color: var(--muted);
   font-size: 13px;
   font-weight: 700;
 }
 
-.settings-grid, .temp-row {
+.settings-grid {
   margin-top: 12px;
 }
 
@@ -258,22 +258,6 @@ button, .link-btn {
 .model-controls {
   display: grid;
   gap: 8px;
-}
-
-.chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.chip {
-  min-height: 38px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: #fff;
-  color: var(--ink);
-  font-weight: 700;
-}
-.chip.active {
-  background: var(--brand);
-  border-color: var(--brand);
-  color: #fff;
 }
 
 .feedback {

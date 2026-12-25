@@ -104,10 +104,10 @@
       };
       return generationConfig;
     }
-    if (typeof options.temperature === "number" && isFinite(options.temperature)) {
-      generationConfig.temperature = options.temperature;
-    } else if (options.model) {
+    if (options.model) {
       generationConfig.temperature = 1.0;
+    } else if (typeof options.temperature === "number" && isFinite(options.temperature)) {
+      generationConfig.temperature = options.temperature;
     }
     return generationConfig;
   }
@@ -144,7 +144,7 @@
     applyGenerationControls(generationConfig, {
       model: model,
       thinkingLevel: thinkingLevel,
-      temperature: 0
+      temperature: 1.0
     });
     return {
       contents: [{ role: "user", parts: [{ text: "Reply with the single word OK." }] }],

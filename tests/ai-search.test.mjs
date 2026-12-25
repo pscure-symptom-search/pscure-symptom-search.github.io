@@ -234,7 +234,7 @@ const flashLiteBody = Gemini.buildGenerateBody({
   model: "gemini-3.5-flash-lite",
   temperature: 0.3
 });
-assert.equal(flashLiteBody.generationConfig.temperature, 0.3);
+assert.equal(flashLiteBody.generationConfig.temperature, 1.0, "gemini-3.5-flash-lite should always use temperature 1.0");
 assert.equal("thinkingConfig" in flashLiteBody.generationConfig, false);
 
 const flashLiteDefaultTemp = Gemini.buildGenerateBody({
@@ -248,7 +248,7 @@ assert.deepEqual(testBody38.generationConfig.thinkingConfig, { thinkingLevel: "l
 assert.equal(testBody38.generationConfig.maxOutputTokens, 16);
 
 const testBodyLite = Gemini.buildTestConnectionBody("gemini-3.5-flash-lite", "low");
-assert.equal(testBodyLite.generationConfig.temperature, 0);
+assert.equal(testBodyLite.generationConfig.temperature, 1.0);
 assert.equal("thinkingConfig" in testBodyLite.generationConfig, false);
 
 const generateUrl = Gemini.endpointUrl("gemini-3.5-flash-lite");
@@ -297,6 +297,17 @@ assert.match(aiHtml, /low（低：推薦，省費又快）/);
 assert.match(aiHtml, /medium（中：預設深度）/);
 assert.match(aiHtml, /high（高：深度推理）/);
 assert.match(aiHtml, /<option value="low" selected>/);
+assert.match(aiHtml, /id="thinking-controls"/);
+assert.ok(
+  /id="thinking-controls"[\s\S]*id="thinking-level"[\s\S]*thinking-hint/.test(aiHtml),
+  "thinking-controls should wrap the Thinking Level select and hint"
+);
+assert.ok(!aiHtml.includes('id="temperature"'), "Temperature slider should be removed from the settings UI");
+assert.ok(!aiHtml.includes('id="temp-chips"'), "Temperature preset chips should be removed from the settings UI");
+assert.ok(!aiHtml.includes('id="temp-value"'), "Temperature value label should be removed from the settings UI");
+assert.ok(!aiHtml.includes('id="temperature-controls"'), "Temperature controls container should be removed from the settings UI");
+assert.ok(!/Temperature：/.test(aiHtml), "Temperature UI label should not appear in the settings HTML");
+assert.ok(!aiHtml.includes("穩定精準 0.2"), "Temperature preset chips should not remain in the settings HTML");
 assert.match(aiHtml, /id="detect-models"/);
 assert.ok(!aiHtml.includes("gemini-2.5-flash"), "retired Gemini 2.5 models should not remain in the picker HTML");
 assert.ok(!aiHtml.includes("gemini-2.5-pro"), "retired Gemini 2.5 Pro should not remain in the picker HTML");
@@ -333,6 +344,22 @@ assert.match(aiApp, /DEFAULT_THINKING_LEVEL \|\| "low"/);
 assert.match(aiApp, /thinkingLevel: currentThinkingLevel\(\)/);
 assert.match(aiApp, /buildTestConnectionBody\(model, currentThinkingLevel\(\)\)/);
 assert.ok(!/generationConfig:\s*\{\s*temperature:\s*0/.test(aiApp), "test connection should not hardcode temperature for every model");
+assert.match(aiApp, /function syncGenerationControlsUi\(/);
+assert.match(aiApp, /usesThinkingLevel\(currentModel\(\)\)/);
+assert.match(aiApp, /thinkingControls\.classList\.remove\("hidden"\)/);
+assert.match(aiApp, /thinkingControls\.classList\.add\("hidden"\)/);
+assert.match(aiApp, /els\.modelSelect\.addEventListener\("change"[\s\S]*syncGenerationControlsUi\(\)/);
+assert.match(aiApp, /els\.customModel\.addEventListener\("input"[\s\S]*syncGenerationControlsUi\(\)/);
+assert.match(aiApp, /syncGenerationControlsUi\(\);/);
+assert.ok(
+  aiApp.indexOf("function boot()") < aiApp.lastIndexOf("syncGenerationControlsUi()"),
+  "syncGenerationControlsUi should run during init"
+);
+assert.match(aiApp, /temperature: 1\.0/);
+assert.ok(!aiApp.includes('getElementById("temperature")'), "app.js should not bind a Temperature slider");
+assert.ok(!aiApp.includes('getElementById("temp-chips")'), "app.js should not bind Temperature chips");
+assert.ok(!aiApp.includes("pscure-ai.temperature"), "app.js should not persist a Temperature UI setting");
+assert.ok(!aiApp.includes("currentTemperature"), "app.js should not read a Temperature slider value");
 
 function loadPromptStoreFromApp(savedStore) {
   const start = aiApp.indexOf("var DEFAULT_PROMPT_NAME");
