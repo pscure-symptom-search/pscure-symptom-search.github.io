@@ -35,7 +35,13 @@
     aiResult: null,
     tab: "ai",
     busy: false,
-    promptStore: null
+    promptStore: null,
+    abortController: null,
+    abortReason: null,
+    abortTimer: null,
+    requestSeq: 0,
+    activeRequestId: 0,
+    activeRequestKind: null
   };
 
   var els = {
@@ -71,7 +77,8 @@
     resultTabs: document.getElementById("result-tabs"),
     results: document.getElementById("results"),
     footerUpdated: document.getElementById("footer-updated"),
-    toast: document.getElementById("toast")
+    toast: document.getElementById("toast"),
+    cancelQuery: document.getElementById("cancel-query")
   };
 
   function loadJson(key, fallback) {
@@ -281,11 +288,100 @@
       "<br>" + (state.catalog ? ("已載入 " + count + " 項商品") : "商品載入中…");
   }
 
+  var AI_TIMEOUT_MS = 60000;
+  var TEST_TIMEOUT_MS = 30000;
+
   function setBusy(busy) {
     state.busy = busy;
     if (els.runAi) els.runAi.disabled = busy;
     if (els.runLocal) els.runLocal.disabled = busy;
     if (els.testConnection) els.testConnection.disabled = busy;
+    if (els.cancelQuery) {
+      els.cancelQuery.disabled = !busy;
+      els.cancelQuery.classList.toggle("hidden", !busy);
+    }
+  }
+
+  function clearAbortTimer() {
+    if (state.abortTimer) {
+      clearTimeout(state.abortTimer);
+      state.abortTimer = null;
+    }
+  }
+
+  // 中止目前進行中的請求；reason 為 "timeout"、"user" 或 "superseded"。
+  function abortActiveRequest(reason) {
+    var controller = state.abortController;
+    if (!controller) return false;
+    state.abortReason = reason;
+    clearAbortTimer();
+    try {
+      controller.abort();
+    } catch (err) {}
+    return true;
+  }
+
+  // 開始一個新請求：先中止舊請求，建立 AbortController 並設定逾時計時器。
+  function beginRequest(kind, timeoutMs) {
+    abortActiveRequest("superseded");
+    clearAbortTimer();
+    var id = ++state.requestSeq;
+    state.activeRequestId = id;
+    state.activeRequestKind = kind;
+    state.abortReason = null;
+    var controller = typeof AbortController === "function" ? new AbortController() : null;
+    state.abortController = controller;
+    if (controller) {
+      state.abortTimer = setTimeout(function () {
+        if (state.activeRequestId !== id || state.abortController !== controller) return;
+        state.abortReason = "timeout";
+        state.abortTimer = null;
+        try {
+          controller.abort();
+        } catch (err) {}
+      }, timeoutMs);
+    }
+    return { id: id, kind: kind, controller: controller, signal: controller ? controller.signal : undefined };
+  }
+
+  function isCurrentRequest(req) {
+    return !!req && state.activeRequestId === req.id;
+  }
+
+  function finishRequest(req) {
+    if (!isCurrentRequest(req)) return false;
+    clearAbortTimer();
+    state.abortController = null;
+    state.activeRequestKind = null;
+    return true;
+  }
+
+  function abortReasonFor(req, err) {
+    if (state.abortReason) return state.abortReason;
+    if (req && req.signal && req.signal.aborted) return "timeout";
+    if (err && err.name === "AbortError") return "timeout";
+    return null;
+  }
+
+  function wasAborted(req, err) {
+    return !!((req && req.signal && req.signal.aborted) || (err && err.name === "AbortError"));
+  }
+
+  function cancelQuery() {
+    if (!state.busy) return;
+    var kind = state.activeRequestKind;
+    if (!abortActiveRequest("user")) {
+      setBusy(false);
+      return;
+    }
+    // 實際的狀態訊息與解鎖由該請求的 catch / finally 處理；
+    // 若請求沒有回應中止，這裡先解鎖避免按鈕卡住。
+    if (kind === "test") {
+      if (els.testFeedback) {
+        els.testFeedback.className = "feedback show";
+        els.testFeedback.textContent = "已取消本次連線測試。";
+      }
+    }
   }
 
   function currentOptions() {
@@ -468,13 +564,15 @@
     renderResults();
   }
 
-  function geminiFetch(model, apiKey, body) {
+  function geminiFetch(model, apiKey, body, signal) {
     var Gemini = geminiApi();
-    return fetch(Gemini.endpointUrl(model), {
+    var init = {
       method: "POST",
       headers: Gemini.apiHeaders(apiKey, { "Content-Type": "application/json" }),
       body: JSON.stringify(body)
-    }).then(function (res) {
+    };
+    if (signal) init.signal = signal;
+    return fetch(Gemini.endpointUrl(model), init).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (payload) {
         return { ok: res.ok, status: res.status, payload: payload };
       });
@@ -506,7 +604,9 @@
     }
 
     setBusy(true);
-    els.statusLine.textContent = "已完成快速篩選，正在請 Gemini 從 " + retrieval.candidates.length + " 筆候選中選品…";
+    if (els.statusLine) {
+      els.statusLine.textContent = "已完成快速篩選，正在請 Gemini 從 " + retrieval.candidates.length + " 筆候選中選品…（最多等待 60 秒，可按「取消查詢」中止）";
+    }
     var body = window.PscureAiGemini.buildGenerateBody({
       model: model,
       systemPrompt: els.systemPrompt.value || DEFAULT_PROMPT,
@@ -515,7 +615,10 @@
       thinkingLevel: currentThinkingLevel()
     });
 
-    geminiFetch(model, apiKey, body).then(function (res) {
+    var req = beginRequest("ai", AI_TIMEOUT_MS);
+    geminiFetch(model, apiKey, body, req.signal).then(function (res) {
+      if (!isCurrentRequest(req)) return;
+      if (req.signal && req.signal.aborted) { var abortErr = new Error("aborted"); abortErr.name = "AbortError"; throw abortErr; }
       if (!res.ok) {
         throw new Error(window.PscureAiGemini.explainApiError(res.payload, res.status));
       }
@@ -523,13 +626,24 @@
       if (!parsed.ok) throw new Error(parsed.parseError || "無法解析模型回覆");
       state.aiResult = parsed;
       state.tab = "ai";
-      els.statusLine.textContent = "AI 選品完成，共推薦 " + parsed.recommendations.length + " 項。";
+      if (els.statusLine) els.statusLine.textContent = "AI 選品完成，共推薦 " + parsed.recommendations.length + " 項。";
       renderResults();
     }).catch(function (err) {
+      if (!isCurrentRequest(req)) return;
       state.tab = "local";
-      els.statusLine.textContent = err.message || "AI 選品失敗，已保留快速篩選候選清單。";
+      if (wasAborted(req, err)) {
+        var reason = abortReasonFor(req, err);
+        if (els.statusLine) {
+          els.statusLine.textContent = reason === "user"
+            ? "已取消本次 AI 查詢。"
+            : "連線逾時（超過 60 秒無回應），已自動解鎖按鈕。可再試一次或切換模型。";
+        }
+      } else if (els.statusLine) {
+        els.statusLine.textContent = (err && err.message) || "AI 選品失敗，已保留快速篩選候選清單。";
+      }
       renderResults();
     }).then(function () {
+      if (!finishRequest(req)) return;
       setBusy(false);
     });
   }
@@ -553,7 +667,10 @@
     els.testFeedback.textContent = "正在測試連線…";
     setBusy(true);
     var body = window.PscureAiGemini.buildTestConnectionBody(model, currentThinkingLevel());
-    geminiFetch(model, apiKey, body).then(function (res) {
+    var req = beginRequest("test", TEST_TIMEOUT_MS);
+    geminiFetch(model, apiKey, body, req.signal).then(function (res) {
+      if (!isCurrentRequest(req) || !els.testFeedback) return;
+      if (req.signal && req.signal.aborted) { var abortErr = new Error("aborted"); abortErr.name = "AbortError"; throw abortErr; }
       if (!res.ok) {
         var message = window.PscureAiGemini.explainApiError(res.payload, res.status);
         els.testFeedback.className = "feedback show err";
@@ -563,10 +680,18 @@
       var text = window.PscureAiGemini.extractTextFromApiResponse(res.payload) || "OK";
       els.testFeedback.className = "feedback show ok";
       els.testFeedback.textContent = "連線成功。模型「" + model + "」已回應：" + text.slice(0, 40);
-    }).catch(function () {
+    }).catch(function (err) {
+      if (!isCurrentRequest(req) || !els.testFeedback) return;
       els.testFeedback.className = "feedback show err";
-      els.testFeedback.textContent = "連線失敗，請檢查網路後再試。";
+      if (wasAborted(req, err)) {
+        els.testFeedback.textContent = abortReasonFor(req, err) === "user"
+          ? "已取消本次連線測試。"
+          : "連線逾時（超過 30 秒無回應），請再試一次或切換模型。";
+      } else {
+        els.testFeedback.textContent = "連線失敗，請檢查網路後再試。";
+      }
     }).then(function () {
+      if (!finishRequest(req)) return;
       setBusy(false);
     });
   }
@@ -591,6 +716,7 @@
     if (els.poolSize) els.poolSize.addEventListener("change", persistSettings);
     if (els.runLocal) els.runLocal.addEventListener("click", runLocal);
     if (els.runAi) els.runAi.addEventListener("click", runAi);
+    if (els.cancelQuery) els.cancelQuery.addEventListener("click", cancelQuery);
 
     if (els.presetSelect) {
       els.presetSelect.addEventListener("change", function () {
