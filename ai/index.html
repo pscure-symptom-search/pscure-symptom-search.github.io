@@ -100,15 +100,25 @@
           <label for="model-select">模型</label>
           <div class="model-controls">
             <select id="model-select">
-              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite（預設・快速免費）</option>
+              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite（快速免費）</option>
               <option value="gemini-3.6-flash">gemini-3.6-flash（均衡穩定）</option>
-              <option value="gemini-3.8-flash">gemini-3.8-flash（深度推理）</option>
+              <option value="gemini-3.8-flash" selected>gemini-3.8-flash（預設・省費又快）</option>
               <option value="custom">自訂模型名稱</option>
             </select>
-            <input id="custom-model" class="hidden" type="text" placeholder="例如 gemini-3.5-flash-lite" aria-label="自訂模型名稱">
+            <input id="custom-model" class="hidden" type="text" placeholder="例如 gemini-3.8-flash" aria-label="自訂模型名稱">
           </div>
         </div>
-        <p class="note model-hint">gemini-3.5-flash-lite 速度快、免費額度高；gemini-3.6-flash 較均衡；gemini-3.8-flash 適合深度推理。若連線出現 404，可按「偵測可用模型」。</p>
+        <p class="note model-hint">gemini-3.8-flash 為預設模型，搭配思考等級 low 可省費又快；gemini-3.5-flash-lite 速度快、免費額度高；gemini-3.6-flash 較均衡。若連線出現 404，可按「偵測可用模型」。</p>
+
+        <div class="settings-grid">
+          <label for="thinking-level">思考等級（Thinking Level）</label>
+          <select id="thinking-level">
+            <option value="low" selected>low（低：推薦，省費又快）</option>
+            <option value="medium">medium（中：預設深度）</option>
+            <option value="high">high（高：深度推理）</option>
+          </select>
+        </div>
+        <p class="note thinking-hint">gemini-3.6-flash 與 gemini-3.8-flash 會依思考等級控制推理深度，且不會送出已棄用的 Temperature。</p>
 
         <div class="temp-row">
           <label for="temperature">Temperature：<span id="temp-value">0.3</span></label>

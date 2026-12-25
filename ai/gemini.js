@@ -27,7 +27,9 @@
     required: ["summary", "recommendations"]
   };
 
-  var DEFAULT_MODEL = "gemini-3.5-flash-lite";
+  var DEFAULT_MODEL = "gemini-3.8-flash";
+  var DEFAULT_THINKING_LEVEL = "low";
+  var THINKING_LEVELS = { low: true, medium: true, high: true };
   var BLOCKED_MODEL_TOKENS = ["embedding", "imagen", "veo", "tts", "audio", "live", "image", "transcribe"];
 
   function endpointUrl(model) {
@@ -54,6 +56,15 @@
     if (value === "gemini-2.5-flash" || value === "gemini-2.0-flash") return DEFAULT_MODEL;
     if (value === "gemini-2.5-pro") return "gemini-3.8-flash";
     return value;
+  }
+
+  function usesThinkingLevel(model) {
+    return /^gemini-3\.[6-9]/i.test(String(model || "").trim());
+  }
+
+  function normalizeThinkingLevel(level) {
+    var value = String(level == null ? "" : level).trim().toLowerCase();
+    return THINKING_LEVELS[value] ? value : DEFAULT_THINKING_LEVEL;
   }
 
   function stripModelPrefix(name) {
@@ -85,15 +96,29 @@
     return out;
   }
 
+  function applyGenerationControls(generationConfig, options) {
+    options = options || {};
+    if (usesThinkingLevel(options.model)) {
+      generationConfig.thinkingConfig = {
+        thinkingLevel: normalizeThinkingLevel(options.thinkingLevel)
+      };
+      return generationConfig;
+    }
+    if (typeof options.temperature === "number" && isFinite(options.temperature)) {
+      generationConfig.temperature = options.temperature;
+    } else if (options.model) {
+      generationConfig.temperature = 1.0;
+    }
+    return generationConfig;
+  }
+
   function buildGenerateBody(options) {
     options = options || {};
     var generationConfig = {
       responseMimeType: "application/json",
       responseSchema: RESPONSE_SCHEMA
     };
-    if (typeof options.temperature === "number" && isFinite(options.temperature)) {
-      generationConfig.temperature = options.temperature;
-    }
+    applyGenerationControls(generationConfig, options);
     var body = {
       contents: [
         {
@@ -112,6 +137,19 @@
       body.generationConfig.maxOutputTokens = options.maxOutputTokens;
     }
     return body;
+  }
+
+  function buildTestConnectionBody(model, thinkingLevel) {
+    var generationConfig = { maxOutputTokens: 16 };
+    applyGenerationControls(generationConfig, {
+      model: model,
+      thinkingLevel: thinkingLevel,
+      temperature: 0
+    });
+    return {
+      contents: [{ role: "user", parts: [{ text: "Reply with the single word OK." }] }],
+      generationConfig: generationConfig
+    };
   }
 
   function extractTextFromApiResponse(payload) {
@@ -395,13 +433,17 @@
 
   return {
     DEFAULT_MODEL: DEFAULT_MODEL,
+    DEFAULT_THINKING_LEVEL: DEFAULT_THINKING_LEVEL,
     RESPONSE_SCHEMA: RESPONSE_SCHEMA,
     endpointUrl: endpointUrl,
     modelsListUrl: modelsListUrl,
     apiHeaders: apiHeaders,
     migrateSavedModel: migrateSavedModel,
+    usesThinkingLevel: usesThinkingLevel,
+    normalizeThinkingLevel: normalizeThinkingLevel,
     filterGenerateContentModels: filterGenerateContentModels,
     buildGenerateBody: buildGenerateBody,
+    buildTestConnectionBody: buildTestConnectionBody,
     extractTextFromApiResponse: extractTextFromApiResponse,
     stripJsonFences: stripJsonFences,
     parseModelJson: parseModelJson,
