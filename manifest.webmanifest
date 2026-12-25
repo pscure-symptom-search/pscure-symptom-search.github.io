@@ -3,8 +3,8 @@
   "short_name": "屏山查詢",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#f4efe6",
-  "theme_color": "#1f6b4a",
+  "background_color": "#fbf6ee",
+  "theme_color": "#b4532a",
   "lang": "zh-Hant",
   "icons": [
     {
