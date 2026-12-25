@@ -393,17 +393,33 @@ const poolOptionValues = [...poolSelectMatch[1].matchAll(/<option value="([^"]+)
 assert.deepEqual(poolOptionValues, ["80", "100", "150"], "pool-size options should be 80, 100, and 150");
 assert.match(poolSelectMatch[1], /<option value="80" selected>80 筆送給 AI 篩選<\/option>/);
 assert.ok(!aiHtml.includes('value="60"'), "retired 60-item pool size should be removed from the dropdown");
-assert.match(aiHtml, /href="app\.css\?v=20261225-15"/, "ai/index.html should cache-bust app.css");
-assert.match(aiHtml, /src="gemini\.js\?v=20261225-15"/, "ai/index.html should cache-bust gemini.js");
-assert.match(aiHtml, /src="app\.js\?v=20261225-15"/, "ai/index.html should cache-bust app.js");
-assert.match(aiHtml, /src="\.\.\/js\/zh\.js\?v=20261225-15"/, "ai/index.html should cache-bust zh.js");
-assert.match(aiHtml, /src="\.\.\/js\/synonyms\.js\?v=20261225-15"/, "ai/index.html should cache-bust synonyms.js");
-assert.match(aiHtml, /src="\.\.\/js\/search\.js\?v=20261225-15"/, "ai/index.html should cache-bust search.js");
-assert.match(aiHtml, /src="retrieve\.js\?v=20261225-15"/, "ai/index.html should cache-bust retrieve.js");
-assert.ok(!aiHtml.includes("20261225-14"), "ai/index.html should bump cache-busters from 20261225-14 to 20261225-15");
+assert.match(aiHtml, /href="app\.css\?v=20261225-16"/, "ai/index.html should cache-bust app.css");
+assert.match(aiHtml, /src="gemini\.js\?v=20261225-16"/, "ai/index.html should cache-bust gemini.js");
+assert.match(aiHtml, /src="app\.js\?v=20261225-16"/, "ai/index.html should cache-bust app.js");
+assert.match(aiHtml, /src="\.\.\/js\/zh\.js\?v=20261225-16"/, "ai/index.html should cache-bust zh.js");
+assert.match(aiHtml, /src="\.\.\/js\/synonyms\.js\?v=20261225-16"/, "ai/index.html should cache-bust synonyms.js");
+assert.match(aiHtml, /src="\.\.\/js\/search\.js\?v=20261225-16"/, "ai/index.html should cache-bust search.js");
+assert.match(aiHtml, /src="retrieve\.js\?v=20261225-16"/, "ai/index.html should cache-bust retrieve.js");
+assert.ok(!aiHtml.includes("20261225-15"), "ai/index.html should bump cache-busters from 20261225-15 to 20261225-16");
+assert.ok(!aiHtml.includes("20261225-14"), "ai/index.html should not keep older cache-busters");
 assert.ok(!aiHtml.includes("20261225-13"), "ai/index.html should not keep older cache-busters");
 assert.ok(!aiHtml.includes("20261225-12"), "ai/index.html should not keep older cache-busters");
 assert.ok(!aiHtml.includes("20261225-11"), "ai/index.html should not keep older cache-busters");
+assert.match(aiHtml, /id="history-panel"/);
+assert.match(aiHtml, /id="history-count"/);
+assert.match(aiHtml, /id="export-history"/);
+assert.match(aiHtml, /id="clear-history"/);
+assert.match(aiHtml, /id="history-list"/);
+assert.match(aiHtml, /<details class="card history-panel" id="history-panel">/);
+assert.match(aiHtml, /本機查詢紀錄（<span id="history-count">0<\/span> 筆・僅存於此裝置、不含照片）/);
+assert.match(aiHtml, /<span class="history-summary-text">本機查詢紀錄（<span id="history-count">0<\/span> 筆・僅存於此裝置、不含照片）<\/span>/);
+assert.match(aiHtml, /全部匯出 \.txt/);
+assert.match(aiHtml, /清空全部/);
+assert.match(aiHtml, /目前還沒有查詢紀錄；成功完成 AI 選品後會自動保存在這裡（最多 30 筆，不存照片）。/);
+assert.ok(
+  /<main id="results"[\s\S]*<details class="card history-panel" id="history-panel">[\s\S]*<footer class="footer">/.test(aiHtml),
+  "history panel should sit below the results area"
+);
 assert.match(aiHtml, /id="photo-tongue"/);
 assert.match(aiHtml, /id="photo-face"/);
 assert.match(aiHtml, /<input type="file" id="photo-tongue" accept="image\/\*">/);
@@ -727,6 +743,168 @@ assert.match(aiApp, /class="link-btn"/);
 assert.match(aiApp, /target="_blank"/);
 assert.match(aiApp, /rel="noopener noreferrer"/);
 assert.match(aiApp, /var productUrl = \(product && product\.url\) \|\| \(item && item\.url\) \|\| ""/);
+assert.match(aiApp, /history: "pscure_ai_history_v1"/);
+assert.match(aiApp, /var HISTORY_LIMIT = 30/);
+assert.match(aiApp, /function addHistoryEntry\(/);
+assert.match(aiApp, /function deleteHistoryEntry\(/);
+assert.match(aiApp, /function clearHistoryEntries\(/);
+assert.match(aiApp, /function formatHistoryExport\(/);
+assert.match(aiApp, /function sanitizePhotoLabels\(/);
+assert.match(aiApp, /saveSuccessfulAiHistory\(parsed, \{ query: queryText, photoLabels: photoLabels, model: model \}\)/);
+assert.match(aiApp, /window\.confirm\("確定要清空所有本機查詢紀錄嗎？"\)/);
+assert.match(aiApp, /檢視歷史紀錄（/);
+const runLocalStart = aiApp.indexOf("function runLocal()");
+const runLocalEnd = aiApp.indexOf("function geminiFetch(");
+assert.ok(runLocalStart >= 0 && runLocalEnd > runLocalStart, "runLocal should remain in ai/app.js");
+assert.ok(!aiApp.slice(runLocalStart, runLocalEnd).includes("saveSuccessfulAiHistory"), "local-only quick filter should not save history");
+assert.match(aiCss, /\.history-panel\s*\{/);
+assert.match(aiCss, /\.history-panel > summary\s*\{[\s\S]*display:\s*block/);
+assert.match(aiCss, /\.history-query\s*\{[\s\S]*-webkit-line-clamp:\s*2/);
+
+function loadHistoryHelpersFromApp(seed) {
+  const start = aiApp.indexOf("var HISTORY_LIMIT = 30");
+  const end = aiApp.indexOf("function catalogProducts()");
+  assert.ok(start >= 0 && end > start, "history helpers should remain in ai/app.js");
+  const store = {};
+  if (seed != null) store["pscure_ai_history_v1"] = JSON.stringify(seed);
+  const sandbox = {
+    localStorage: {
+      getItem(key) {
+        return Object.prototype.hasOwnProperty.call(store, key) ? store[key] : null;
+      },
+      setItem(key, value) {
+        store[key] = String(value);
+      }
+    },
+    Date,
+    Math,
+    JSON
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(
+    [
+      'var STORAGE = { history: "pscure_ai_history_v1" };',
+      "function loadJson(key, fallback) {",
+      "  try {",
+      "    var raw = localStorage.getItem(key);",
+      "    return raw ? JSON.parse(raw) : fallback;",
+      "  } catch (err) {",
+      "    return fallback;",
+      "  }",
+      "}",
+      "function saveJson(key, value) {",
+      "  localStorage.setItem(key, JSON.stringify(value));",
+      "}",
+      aiApp.slice(start, end),
+      "this.loadHistory = loadHistory;",
+      "this.saveHistory = saveHistory;",
+      "this.addHistoryEntry = addHistoryEntry;",
+      "this.deleteHistoryEntry = deleteHistoryEntry;",
+      "this.clearHistoryEntries = clearHistoryEntries;",
+      "this.sanitizeHistoryEntry = sanitizeHistoryEntry;",
+      "this.sanitizePhotoLabels = sanitizePhotoLabels;",
+      "this.formatHistoryExport = formatHistoryExport;",
+      "this.formatHistoryEntryText = formatHistoryEntryText;",
+      "this.historyExportFilename = historyExportFilename;"
+    ].join("\n"),
+    sandbox
+  );
+  sandbox.store = store;
+  return sandbox;
+}
+
+const historyHelpers = loadHistoryHelpersFromApp([]);
+const fakeJpeg = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD" + "A".repeat(220);
+const firstSaved = historyHelpers.addHistoryEntry({
+  id: "old-entry",
+  createdAt: "2026-12-25T10:00:00.000Z",
+  query: "腰痠背痛",
+  photoLabels: ["舌象照片", { label: "臉部／氣色照片", dataUrl: fakeJpeg, data: fakeJpeg }, fakeJpeg],
+  model: "gemini-3.5-flash-lite",
+  summary: "先處理腰背。",
+  previewUrl: fakeJpeg,
+  recommendations: [
+    {
+      id: 101,
+      name: "腰痠",
+      category: "筋骨",
+      reason: "對準腰痠。",
+      priority: 1,
+      url: "https://www.pscure.co/index.php/shop/content/show/id/101.html",
+      product: { desc: "不應整包存進紀錄", dataUrl: fakeJpeg }
+    }
+  ]
+});
+assert.equal(firstSaved.length, 1);
+assert.equal(firstSaved[0].id, "old-entry");
+assert.equal(firstSaved[0].photoLabels.join("、"), "舌象照片、臉部／氣色照片");
+assert.equal(firstSaved[0].recommendations[0].name, "腰痠");
+assert.equal(firstSaved[0].recommendations[0].url, "https://www.pscure.co/index.php/shop/content/show/id/101.html");
+assert.ok(!("previewUrl" in firstSaved[0]), "history entries must not keep preview URLs");
+assert.ok(!("dataUrl" in firstSaved[0].recommendations[0]), "history recommendations must not keep photo data URLs");
+assert.ok(!JSON.stringify(historyHelpers.store).includes("data:image"), "localStorage history must not contain image data URLs");
+assert.ok(!JSON.stringify(historyHelpers.store).includes(fakeJpeg), "localStorage history must not contain photo base64");
+
+const secondSaved = historyHelpers.addHistoryEntry({
+  id: "new-entry",
+  createdAt: "2026-12-25T14:10:00.000Z",
+  query: "晚上睡不著",
+  photoLabels: [],
+  model: "gemini-3.8-flash",
+  summary: "先處理睡眠。",
+  recommendations: [{ id: 202, name: "失眠", category: "睡眠", reason: "對準失眠。", priority: 1, url: "https://example.com/202" }]
+});
+assert.equal(secondSaved[0].id, "new-entry", "new history entries should be stored newest first");
+assert.equal(secondSaved[1].id, "old-entry");
+
+for (let i = 0; i < 32; i++) {
+  historyHelpers.addHistoryEntry({
+    id: "cap-" + i,
+    createdAt: "2026-12-25T15:00:00.000Z",
+    query: "紀錄 " + i,
+    photoLabels: [],
+    model: "gemini-3.5-flash-lite",
+    summary: "摘要 " + i,
+    recommendations: []
+  });
+}
+const capped = historyHelpers.loadHistory();
+assert.equal(capped.length, 30, "history should keep at most 30 entries");
+assert.equal(capped[0].id, "cap-31", "the newest capped entry should stay first");
+assert.ok(!capped.some((item) => item.id === "old-entry" || item.id === "new-entry" || item.id === "cap-0" || item.id === "cap-1"));
+
+const afterDelete = historyHelpers.deleteHistoryEntry("cap-31");
+assert.equal(afterDelete.length, 29);
+assert.ok(!afterDelete.some((item) => item.id === "cap-31"), "deleteHistoryEntry should remove only the chosen entry");
+assert.equal(afterDelete[0].id, "cap-30");
+
+const exportText = historyHelpers.formatHistoryExport(afterDelete);
+assert.match(exportText, /屏山 AI 選品・本機查詢紀錄/);
+assert.match(exportText, /僅存文字與推薦結果，不含照片。/);
+assert.match(exportText, /查詢：紀錄 30/);
+assert.match(exportText, /AI 總結：摘要 30/);
+assert.ok(!exportText.includes("data:image"), "txt export must not include photo data URLs");
+assert.equal(
+  historyHelpers.historyExportFilename(new Date("2026-12-25T12:00:00")),
+  "pscure-ai-history-20261225.txt"
+);
+
+const copied = historyHelpers.formatHistoryEntryText({
+  createdAt: "2026-12-25T14:10:00.000Z",
+  query: "晚上睡不著",
+  photoLabels: ["舌象照片", "臉部／氣色照片"],
+  model: "gemini-3.5-flash-lite",
+  summary: "先處理睡眠。",
+  recommendations: [{ id: 202, name: "失眠", reason: "對準失眠。", priority: 1 }]
+});
+assert.match(copied, /查詢：晚上睡不著/);
+assert.match(copied, /含望診照（舌象照片、臉部／氣色照片）/);
+assert.match(copied, /1\. 失眠/);
+assert.match(copied, /理由：對準失眠。/);
+
+historyHelpers.clearHistoryEntries();
+assert.equal(historyHelpers.loadHistory().length, 0);
+assert.equal(JSON.parse(historyHelpers.store["pscure_ai_history_v1"]).length, 0);
 
 function isSpineItem(item) {
   return /脊骨|脊椎|整脊|正骨|筋骨|頸椎|胸椎|腰椎|骨盆|骶骨|薦骨|椎間盤|調正|活化整條脊椎/.test(item.name || "");
