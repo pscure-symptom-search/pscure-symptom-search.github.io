@@ -47,6 +47,7 @@
   var els = {
     pill: document.getElementById("status-pill"),
     query: document.getElementById("query"),
+    clueBar: document.getElementById("clue-bar"),
     clearQuery: document.getElementById("clear-query"),
     excludeBaihua: document.getElementById("exclude-baihua"),
     includeSpine: document.getElementById("include-spine"),
@@ -372,6 +373,63 @@
     };
   }
 
+  function clueChips() {
+    if (!els.clueBar) return [];
+    return Array.prototype.slice.call(els.clueBar.querySelectorAll(".clue-chip"));
+  }
+
+  function queryHasClue(text, clue) {
+    return !!clue && String(text || "").indexOf(clue) !== -1;
+  }
+
+  function tidyQueryText(text) {
+    return String(text || "")
+      .replace(/[、]{2,}/g, "、")
+      .replace(/[ \t]{2,}/g, " ")
+      .replace(/\s*、\s*/g, "、")
+      .replace(/^[、\s]+|[、\s]+$/g, "")
+      .trim();
+  }
+
+  function appendClueToQuery(text, clue) {
+    var current = tidyQueryText(text);
+    if (!clue) return current;
+    if (queryHasClue(current, clue)) return current;
+    return current ? current + "、" + clue : clue;
+  }
+
+  function removeClueFromQuery(text, clue) {
+    var current = String(text || "");
+    if (!clue || !queryHasClue(current, clue)) return tidyQueryText(current);
+    var parts = current.split("、");
+    var kept = [];
+    var removedToken = false;
+    for (var i = 0; i < parts.length; i++) {
+      var trimmed = parts[i].replace(/^\s+|\s+$/g, "");
+      if (trimmed === clue) {
+        removedToken = true;
+        continue;
+      }
+      kept.push(parts[i]);
+    }
+    if (removedToken) return tidyQueryText(kept.join("、"));
+    var escaped = clue.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return tidyQueryText(current.replace(new RegExp(escaped, "g"), ""));
+  }
+
+  function setClueChipActive(chip, active) {
+    if (!chip) return;
+    chip.classList.toggle("is-active", !!active);
+    chip.setAttribute("aria-pressed", active ? "true" : "false");
+  }
+
+  function syncClueChips() {
+    var text = (els.query && els.query.value) || "";
+    clueChips().forEach(function (chip) {
+      setClueChipActive(chip, queryHasClue(text, chip.getAttribute("data-clue")));
+    });
+  }
+
   function persistSettings() {
     if (els.apiKey) localStorage.setItem(STORAGE.apiKey, els.apiKey.value || "");
     if (els.modelSelect) {
@@ -415,6 +473,7 @@
     if (els.includePoju) els.includePoju.checked = includePoju == null ? true : includePoju === "1";
     if (els.poolSize) els.poolSize.value = localStorage.getItem(STORAGE.poolSize) || "100";
     if (els.query) els.query.value = localStorage.getItem(STORAGE.lastQuery) || "";
+    syncClueChips();
     syncGenerationControlsUi();
   }
 
@@ -679,6 +738,7 @@
     if (els.clearQuery) {
       els.clearQuery.addEventListener("click", function () {
         if (els.query) els.query.value = "";
+        syncClueChips();
         persistSettings();
         state.retrieval = null;
         state.aiResult = null;
@@ -688,7 +748,24 @@
         if (els.query) els.query.focus();
       });
     }
-    if (els.query) els.query.addEventListener("input", persistSettings);
+    if (els.query) {
+      els.query.addEventListener("input", function () {
+        syncClueChips();
+        persistSettings();
+      });
+    }
+    if (els.clueBar) {
+      els.clueBar.addEventListener("click", function (ev) {
+        var chip = ev.target.closest(".clue-chip");
+        if (!chip || !els.query) return;
+        var clue = chip.getAttribute("data-clue") || "";
+        if (!clue) return;
+        var active = chip.classList.contains("is-active") || chip.getAttribute("aria-pressed") === "true";
+        els.query.value = active ? removeClueFromQuery(els.query.value, clue) : appendClueToQuery(els.query.value, clue);
+        syncClueChips();
+        persistSettings();
+      });
+    }
     if (els.excludeBaihua) els.excludeBaihua.addEventListener("change", persistSettings);
     if (els.includeSpine) els.includeSpine.addEventListener("change", persistSettings);
     if (els.includePoju) els.includePoju.addEventListener("change", persistSettings);

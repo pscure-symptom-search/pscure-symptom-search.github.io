@@ -345,14 +345,41 @@ assert.match(aiHtml, /自動納入脊骨／筋骨正位候選/);
 assert.match(aiHtml, /id="include-poju"/);
 assert.match(aiHtml, /自動納入破局陣法候選/);
 assert.match(aiHtml, /id="exclude-baihua"/);
-assert.match(aiHtml, /href="app\.css\?v=20261225-9"/, "ai/index.html should cache-bust app.css");
-assert.match(aiHtml, /src="gemini\.js\?v=20261225-9"/, "ai/index.html should cache-bust gemini.js");
-assert.match(aiHtml, /src="app\.js\?v=20261225-9"/, "ai/index.html should cache-bust app.js");
-assert.match(aiHtml, /src="\.\.\/js\/zh\.js\?v=20261225-9"/, "ai/index.html should cache-bust zh.js");
-assert.match(aiHtml, /src="\.\.\/js\/synonyms\.js\?v=20261225-9"/, "ai/index.html should cache-bust synonyms.js");
-assert.match(aiHtml, /src="\.\.\/js\/search\.js\?v=20261225-9"/, "ai/index.html should cache-bust search.js");
-assert.match(aiHtml, /src="retrieve\.js\?v=20261225-9"/, "ai/index.html should cache-bust retrieve.js");
-assert.ok(!aiHtml.includes("20261225-8"), "ai/index.html should bump cache-busters from 20261225-8 to 20261225-9");
+assert.match(aiHtml, /href="app\.css\?v=20261225-10"/, "ai/index.html should cache-bust app.css");
+assert.match(aiHtml, /src="gemini\.js\?v=20261225-10"/, "ai/index.html should cache-bust gemini.js");
+assert.match(aiHtml, /src="app\.js\?v=20261225-10"/, "ai/index.html should cache-bust app.js");
+assert.match(aiHtml, /src="\.\.\/js\/zh\.js\?v=20261225-10"/, "ai/index.html should cache-bust zh.js");
+assert.match(aiHtml, /src="\.\.\/js\/synonyms\.js\?v=20261225-10"/, "ai/index.html should cache-bust synonyms.js");
+assert.match(aiHtml, /src="\.\.\/js\/search\.js\?v=20261225-10"/, "ai/index.html should cache-bust search.js");
+assert.match(aiHtml, /src="retrieve\.js\?v=20261225-10"/, "ai/index.html should cache-bust retrieve.js");
+assert.ok(!aiHtml.includes("20261225-9"), "ai/index.html should bump cache-busters from 20261225-9 to 20261225-10");
+assert.match(aiHtml, /點選補充體感（幫助 AI 區分寒熱虛實）：/);
+assert.match(aiHtml, /class="clue-bar"/);
+[
+  "怕冷無汗",
+  "怕冷有汗",
+  "發熱咽痛",
+  "清涕白痰",
+  "黃涕黃痰",
+  "口渴喜冷飲",
+  "口淡喜熱飲",
+  "手腳冰冷",
+  "口苦煩躁",
+  "脹氣便軟",
+  "容易疲倦",
+  "睡不好易醒",
+  "壓力大情緒悶"
+].forEach((clue) => {
+  assert.match(
+    aiHtml,
+    new RegExp('<button type="button" class="clue-chip" data-clue="' + clue + '"'),
+    "ai/index.html should include clue chip " + clue
+  );
+});
+assert.ok(
+  /<textarea id="query"[\s\S]*<\/textarea>\s*<div class="clue-bar"/.test(aiHtml),
+  "clue chips should sit directly below the symptom textarea"
+);
 
 const aiApp = fs.readFileSync(path.join(root, "ai/app.js"), "utf8");
 assert.match(aiApp, /var DEFAULT_PROMPT_NAME = "預設提示詞"/);
@@ -480,6 +507,16 @@ assert.equal(loadedEmpty.presets[1].text, emptySaved.DEFAULT_PROMPT);
 
 const aiCss = fs.readFileSync(path.join(root, "ai/app.css"), "utf8");
 assert.match(aiCss, /white-space:\s*pre-line/);
+assert.match(aiCss, /\.clue-bar\s*\{[\s\S]*flex-wrap:\s*wrap/);
+assert.match(aiCss, /\.clue-chip\s*\{[\s\S]*min-height:\s*34px/);
+assert.match(aiCss, /\.clue-chip\s*\{[\s\S]*font-size:\s*13px/);
+assert.match(aiCss, /\.clue-chip\.is-active\s*\{[\s\S]*background:\s*#2b4470/);
+assert.match(aiApp, /function appendClueToQuery\(/);
+assert.match(aiApp, /function removeClueFromQuery\(/);
+assert.match(aiApp, /function syncClueChips\(/);
+assert.match(aiApp, /els\.query\.addEventListener\("input"[\s\S]*syncClueChips\(\)/);
+assert.match(aiApp, /els\.clueBar\.addEventListener\("click"/);
+assert.match(aiApp, /aria-pressed/);
 assert.match(aiApp, /開啟商品頁/);
 assert.match(aiApp, /class="link-btn"/);
 assert.match(aiApp, /target="_blank"/);
