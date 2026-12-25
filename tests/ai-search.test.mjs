@@ -7,6 +7,7 @@ import vm from "node:vm";
 
 const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const Zh = require(path.join(root, "js/zh.js"));
 const Search = require(path.join(root, "js/search.js"));
 const Retrieve = require(path.join(root, "ai/retrieve.js"));
 const Gemini = require(path.join(root, "ai/gemini.js"));
@@ -396,14 +397,15 @@ const poolOptionValues = [...poolSelectMatch[1].matchAll(/<option value="([^"]+)
 assert.deepEqual(poolOptionValues, ["80", "100", "150"], "pool-size options should be 80, 100, and 150");
 assert.match(poolSelectMatch[1], /<option value="80" selected>80 筆送給 AI 篩選<\/option>/);
 assert.ok(!aiHtml.includes('value="60"'), "retired 60-item pool size should be removed from the dropdown");
-assert.match(aiHtml, /href="app\.css\?v=20261225-17"/, "ai/index.html should cache-bust app.css");
-assert.match(aiHtml, /src="gemini\.js\?v=20261225-17"/, "ai/index.html should cache-bust gemini.js");
-assert.match(aiHtml, /src="app\.js\?v=20261225-17"/, "ai/index.html should cache-bust app.js");
-assert.match(aiHtml, /src="\.\.\/js\/zh\.js\?v=20261225-17"/, "ai/index.html should cache-bust zh.js");
-assert.match(aiHtml, /src="\.\.\/js\/synonyms\.js\?v=20261225-17"/, "ai/index.html should cache-bust synonyms.js");
-assert.match(aiHtml, /src="\.\.\/js\/search\.js\?v=20261225-17"/, "ai/index.html should cache-bust search.js");
-assert.match(aiHtml, /src="retrieve\.js\?v=20261225-17"/, "ai/index.html should cache-bust retrieve.js");
-assert.ok(!aiHtml.includes("20261225-16"), "ai/index.html should bump cache-busters from 20261225-16 to 20261225-17");
+assert.match(aiHtml, /href="app\.css\?v=20261226-1"/, "ai/index.html should cache-bust app.css");
+assert.match(aiHtml, /src="gemini\.js\?v=20261226-1"/, "ai/index.html should cache-bust gemini.js");
+assert.match(aiHtml, /src="app\.js\?v=20261226-1"/, "ai/index.html should cache-bust app.js");
+assert.match(aiHtml, /src="\.\.\/js\/zh\.js\?v=20261226-1"/, "ai/index.html should cache-bust zh.js");
+assert.match(aiHtml, /src="\.\.\/js\/synonyms\.js\?v=20261226-1"/, "ai/index.html should cache-bust synonyms.js");
+assert.match(aiHtml, /src="\.\.\/js\/search\.js\?v=20261226-1"/, "ai/index.html should cache-bust search.js");
+assert.match(aiHtml, /src="retrieve\.js\?v=20261226-1"/, "ai/index.html should cache-bust retrieve.js");
+assert.ok(!aiHtml.includes("20261225-17"), "ai/index.html should bump cache-busters from 20261225-17 to 20261226-1");
+assert.ok(!aiHtml.includes("20261225-16"), "ai/index.html should not keep older cache-busters");
 assert.ok(!aiHtml.includes("20261225-15"), "ai/index.html should not keep older cache-busters");
 assert.ok(!aiHtml.includes("20261225-14"), "ai/index.html should not keep older cache-busters");
 assert.ok(!aiHtml.includes("20261225-13"), "ai/index.html should not keep older cache-busters");
@@ -950,7 +952,7 @@ assert.ok(
   "includeSpine should inject spine/bone alignment products from the real catalog"
 );
 assert.ok(
-  bloatingOn.candidates.some((item) => item.matchReason === "自動納入：脊骨正位"),
+  bloatingOn.candidates.some((item) => String(item.matchReason || "").includes("補充候選：脊骨／筋骨正位")),
   "injected spine items should be tagged for the candidate preview"
 );
 assert.ok(
@@ -958,7 +960,7 @@ assert.ok(
   "includePoju should keep or inject 破局／陣法 products from the real catalog"
 );
 assert.ok(
-  bloatingOn.candidates.some((item) => item.matchReason === "自動納入：破局陣法") ||
+  bloatingOn.candidates.some((item) => String(item.matchReason || "").includes("補充候選：破局陣法")) ||
     bloatingOn.candidates.some((item) => isPojuItem(item)),
   "破局／陣法 items should be present when includePoju is on"
 );
@@ -978,11 +980,11 @@ const bloatingOff = Retrieve.retrieveCandidates(catalog, "胃脹氣", {
   limit: 100
 });
 assert.ok(
-  bloatingOff.candidates.every((item) => item.matchReason !== "自動納入：脊骨正位"),
+  bloatingOff.candidates.every((item) => !String(item.matchReason || "").includes("補充候選：脊骨／筋骨正位")),
   "includeSpine false should stop injecting spine candidates"
 );
 assert.ok(
-  bloatingOff.candidates.every((item) => item.matchReason !== "自動納入：破局陣法"),
+  bloatingOff.candidates.every((item) => !String(item.matchReason || "").includes("補充候選：破局陣法")),
   "includePoju false should stop injecting 破局陣法 candidates"
 );
 assert.ok(
@@ -997,7 +999,7 @@ const bloatingNoSpine = Retrieve.retrieveCandidates(catalog, "胃脹氣", {
   limit: 100
 });
 assert.ok(
-  bloatingNoSpine.candidates.every((item) => item.matchReason !== "自動納入：脊骨正位"),
+  bloatingNoSpine.candidates.every((item) => !String(item.matchReason || "").includes("補充候選：脊骨／筋骨正位")),
   "includeSpine false should not tag spine injections"
 );
 
@@ -1008,7 +1010,7 @@ const bloatingNoPoju = Retrieve.retrieveCandidates(catalog, "胃脹氣", {
   limit: 100
 });
 assert.ok(
-  bloatingNoPoju.candidates.every((item) => item.matchReason !== "自動納入：破局陣法"),
+  bloatingNoPoju.candidates.every((item) => !String(item.matchReason || "").includes("補充候選：破局陣法")),
   "includePoju false should not tag 破局 injections"
 );
 
@@ -1028,12 +1030,171 @@ assert.ok(
 );
 
 const promptForModel = Gemini.buildUserPrompt("胃脹氣", bloatingOn);
-assert.match(promptForModel, /自動納入：脊骨正位/);
+assert.match(promptForModel, /補充候選：脊骨／筋骨正位/);
 assert.match(promptForModel, /候選商品清單/);
 assert.ok(
   bloatingOn.candidates.some((item) => promptForModel.includes("id=" + item.id) && promptForModel.includes(item.name)),
   "buildUserPrompt should include injected catalog items for Gemini"
 );
+
+const insomniaReasons = Retrieve.retrieveCandidates(catalog, "失眠", {
+  excludeBaihua: true,
+  includeSpine: false,
+  includePoju: false,
+  limit: 20
+});
+const insomniaDirect = insomniaReasons.candidates.find((item) => item.name === "失眠");
+assert.ok(insomniaDirect, "失眠 should remain a direct local candidate");
+assert.ok(
+  (insomniaDirect.searchReasons || []).includes("title-exact") || (insomniaDirect.reasons || []).includes("title-exact"),
+  "retrieve.js should preserve PscureSearch title-exact reasons on direct hits"
+);
+assert.match(insomniaDirect.matchReason, /關鍵字「失眠」/);
+assert.match(insomniaDirect.matchReason, /品名完全符合|品名直接命中|品名命中/);
+
+const runnyReasons = Retrieve.retrieveCandidates(catalog, "流鼻水", {
+  excludeBaihua: true,
+  includeSpine: false,
+  includePoju: false,
+  limit: 20
+});
+assert.ok(
+  runnyReasons.candidates.some((item) =>
+    (item.searchReasons || []).some((code) => /synonym/.test(code)) &&
+    /同義詞命中/.test(item.matchReason || "")
+  ),
+  "retrieve.js should preserve synonym hit reasons from PscureSearch"
+);
+assert.ok(
+  runnyReasons.candidates.some((item) =>
+    (item.searchReasons || []).some((code) => code === "desc-query" || code === "desc-synonym") &&
+    /說明/.test(item.matchReason || "")
+  ),
+  "retrieve.js should preserve description hit reasons from PscureSearch"
+);
+
+const injectedSpine = (bloatingOn.injectedCandidates || []).find((item) =>
+  String(item.matchReason || "").includes("補充候選：脊骨／筋骨正位")
+);
+assert.ok(injectedSpine, "supplemental spine candidates should carry a clear match reason");
+assert.ok(injectedSpine.injected, "spine supplemental candidates should stay marked as injected");
+if (!(injectedSpine.searchReasons || []).length) {
+  assert.equal(injectedSpine.matchReason, "補充候選：脊骨／筋骨正位");
+}
+
+const keywordAndPoju = bloatingOn.candidates.find((item) =>
+  /關鍵字/.test(item.matchReason || "") && /補充候選：破局陣法/.test(item.matchReason || "")
+);
+assert.ok(keywordAndPoju, "keyword hits that are also 破局陣法 products should keep both reasons");
+
+assert.match(aiApp, /篩選原因：/);
+assert.match(aiApp, /function renderLocalList\(/);
+assert.match(aiApp, /productCard\(item, idx, \{ local: true, highlightQuery: highlightQuery \}\)/);
+assert.match(aiApp, /highlightLocalHtml\(name, highlightQuery\)/);
+assert.match(aiApp, /buildLocalDescView\(descSource, highlightQuery\)/);
+assert.match(aiCss, /mark\s*\{[\s\S]*background:\s*#ffe08a/);
+assert.match(aiCss, /mark\.syn\s*\{[\s\S]*background:\s*#cfe8ff/);
+assert.match(aiCss, /\.match-reason\s*\{/);
+
+function loadLocalCardHelpers() {
+  const helperStart = aiApp.indexOf("function escapeHtml(");
+  const helperEnd = aiApp.indexOf("function showToast(");
+  const cardStart = aiApp.indexOf("function productCard(");
+  const cardEnd = aiApp.indexOf("function renderLocalList(");
+  assert.ok(helperStart >= 0 && helperEnd > helperStart, "local highlight helpers should remain in ai/app.js");
+  assert.ok(cardStart >= 0 && cardEnd > cardStart, "productCard should remain in ai/app.js");
+  const sandbox = {
+    window: {
+      PscureZh: Zh,
+      PscureSearch: Search,
+      PscureAiRetrieve: Retrieve
+    },
+    state: { highlightQuery: null, retrieval: null },
+    URL
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(
+    [
+      aiApp.slice(helperStart, helperEnd),
+      aiApp.slice(cardStart, cardEnd),
+      "this.escapeHtml = escapeHtml;",
+      "this.buildLocalHighlightQuery = buildLocalHighlightQuery;",
+      "this.highlightLocalHtml = highlightLocalHtml;",
+      "this.buildLocalDescView = buildLocalDescView;",
+      "this.productCard = productCard;"
+    ].join("\n"),
+    sandbox
+  );
+  return sandbox;
+}
+
+const localCards = loadLocalCardHelpers();
+const headacheHighlight = localCards.buildLocalHighlightQuery({
+  query: { raw: "頭痛" },
+  keywords: [{ term: "頭痛" }]
+});
+assert.equal(
+  localCards.highlightLocalHtml("改善頭痛與休息", headacheHighlight),
+  "改善<mark>頭痛</mark>與休息"
+);
+assert.equal(
+  localCards.highlightLocalHtml('A<B>&"頭痛\'C', headacheHighlight),
+  "A&lt;B&gt;&amp;&quot;<mark>頭痛</mark>&#39;C"
+);
+const xssHighlight = localCards.highlightLocalHtml("<script>alert(1)</script>頭痛", headacheHighlight);
+assert.equal(xssHighlight, "&lt;script&gt;alert(1)&lt;/script&gt;<mark>頭痛</mark>");
+assert.ok(!xssHighlight.includes("<script>"));
+
+const synonymHighlight = localCards.highlightLocalHtml("改善偏頭痛與頭暈", headacheHighlight);
+assert.ok(synonymHighlight.includes("<mark>頭痛</mark>"), "direct keyword should use plain mark on local cards");
+assert.ok(synonymHighlight.includes('<mark class="syn">'), "expanded synonym should use mark.syn on local cards");
+
+const lateDesc = "前言說明".repeat(30) + "此處開始頭痛發作，宜休息。" + "後記".repeat(20);
+const lateView = localCards.buildLocalDescView(lateDesc, headacheHighlight);
+assert.ok(lateView.collapsedHtml.includes("<mark>頭痛</mark>"), "collapsed local snippet should highlight the matched keyword");
+assert.ok(lateView.collapsedHtml.startsWith("…"), "late matches should shift the local collapsed snippet");
+
+const localHtml = localCards.productCard(
+  {
+    id: 46,
+    name: 'A<B>頭痛',
+    title: 'A<B>頭痛',
+    zone: "屏山校正區",
+    category: "睡眠",
+    desc: "<script>alert(1)</script>頭痛說明",
+    fullDesc: "<script>alert(1)</script>頭痛說明與休息",
+    matchReason: "關鍵字「頭痛」・品名命中",
+    url: "https://www.pscure.co/index.php/shop/content/show/id/46.html"
+  },
+  0,
+  { local: true, highlightQuery: headacheHighlight }
+);
+assert.match(localHtml, /篩選原因：關鍵字「頭痛」・品名命中/);
+assert.ok(localHtml.includes("<mark>頭痛</mark>"), "local candidate cards should highlight matched title/description terms");
+assert.ok(localHtml.includes("&lt;script&gt;alert(1)&lt;/script&gt;"), "local card highlighting must keep HTML escaping");
+assert.ok(!localHtml.includes("<script>"), "local card highlighting must not emit raw script tags");
+assert.ok(!localHtml.includes("<B>"), "local card titles must escape raw HTML");
+assert.match(localHtml, /data-local-card="1"/);
+
+const injectedHtml = localCards.productCard(
+  {
+    id: 9001,
+    name: "調正胸部筋骨",
+    title: "調正胸部筋骨",
+    zone: "屏山校正區",
+    category: "筋骨",
+    desc: "協助胸椎與筋骨恢復正位。",
+    fullDesc: "協助胸椎與筋骨恢復正位。",
+    matchReason: "補充候選：脊骨／筋骨正位",
+    injected: true,
+    injectKind: "spine",
+    url: "https://www.pscure.co/index.php/shop/content/show/id/9001.html"
+  },
+  1,
+  { local: true, highlightQuery: headacheHighlight }
+);
+assert.match(injectedHtml, /篩選原因：補充候選：脊骨／筋骨正位/);
+assert.match(injectedHtml, /badge inject-spine/);
 
 console.log("ai search tests passed");
 console.log("paragraph keywords:", keywordTerms);

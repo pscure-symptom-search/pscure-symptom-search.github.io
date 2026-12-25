@@ -144,11 +144,72 @@
       url: product.url || Search.productUrl(product.id),
       score: extra.score || 0,
       reasons: extra.reasons || [],
+      searchReasons: extra.searchReasons || [],
       nameHit: !!extra.nameHit,
       keywords: extra.keywords || [],
       matchReason: extra.matchReason || "",
-      injected: !!extra.injected
+      injected: !!extra.injected,
+      injectKind: extra.injectKind || ""
     };
+  }
+
+  var SEARCH_REASON_LABELS = {
+    "id-exact": "編號完全符合",
+    "id-prefix": "編號開頭符合",
+    "title-exact": "品名完全符合",
+    "title-prefix": "品名開頭符合",
+    "title-partial": "品名命中",
+    "title-synonym": "品名同義詞命中",
+    "desc-query": "說明命中",
+    "desc-synonym": "說明同義詞命中",
+    "category-query": "分類命中",
+    "category-synonym": "分類同義詞命中",
+    "name-hit": "品名直接命中"
+  };
+  var SEARCH_REASON_ORDER = [
+    "id-exact", "id-prefix", "name-hit",
+    "title-exact", "title-prefix", "title-partial", "title-synonym",
+    "desc-query", "desc-synonym",
+    "category-query", "category-synonym"
+  ];
+  var SPINE_SUPPLEMENT_REASON = "補充候選：脊骨／筋骨正位";
+  var POJU_SUPPLEMENT_REASON = "補充候選：破局陣法";
+
+  function uniqueList(list) {
+    return unique(list || []);
+  }
+
+  function formatMatchReason(info) {
+    info = info || {};
+    var parts = [];
+    var keywords = uniqueList(info.keywords);
+    if (keywords.length) parts.push("關鍵字「" + keywords.join("、") + "」");
+
+    var codes = uniqueList((info.searchReasons || []).concat(info.reasons || []));
+    if (info.nameHit && codes.indexOf("name-hit") === -1 && codes.indexOf("id-exact") === -1) {
+      codes.unshift("name-hit");
+    }
+    var labels = [];
+    SEARCH_REASON_ORDER.forEach(function (code) {
+      if (codes.indexOf(code) !== -1 && SEARCH_REASON_LABELS[code] && labels.indexOf(SEARCH_REASON_LABELS[code]) === -1) {
+        labels.push(SEARCH_REASON_LABELS[code]);
+      }
+    });
+    if (labels.length) parts.push(labels.join("、"));
+
+    var text = parts.join("・");
+    var supplements = uniqueList(info.supplements);
+    if (supplements.length) {
+      text = text ? (text + "；" + supplements.join("；")) : supplements.join("；");
+    }
+    return text;
+  }
+
+  function appendSupplement(reason, tag) {
+    var current = String(reason || "");
+    if (!tag) return current;
+    if (current.indexOf(tag) !== -1) return current;
+    return current ? (current + "；" + tag) : tag;
   }
 
   function zoneAllowed(product, excludeBaihua) {
@@ -192,8 +253,8 @@
 
   var SPINE_INJECT_LIMIT = 8;
   var POJU_INJECT_LIMIT = 8;
-  var SPINE_MATCH_REASON = "自動納入：脊骨正位";
-  var POJU_MATCH_REASON = "自動納入：破局陣法";
+  var SPINE_MATCH_REASON = SPINE_SUPPLEMENT_REASON;
+  var POJU_MATCH_REASON = POJU_SUPPLEMENT_REASON;
   var SPINE_TITLE_RE = /脊骨|脊椎|整脊|正骨|筋骨|頸椎|胸椎|腰椎|骨盆|骶骨|薦骨|荐骨|椎間盤|骨架|調正|正位|脊柱|骶髂|薦髂|腰骶|尾椎/;
   var SPINE_EXCLUDE_RE = /調正全口牙齒|正骨水|骨盆底肌|骨盆腔炎|慢性骨盆腔炎/;
   var POJU_TITLE_RE = /破局|陣法|局陣/;
@@ -371,17 +432,29 @@
     var includePoju = options.includePoju !== false;
     var injected = [];
 
-    function append(rows, reason) {
+    function append(rows, reason, injectKind) {
+      var byId = options.byId || {};
       for (var i = 0; i < rows.length; i++) {
         var product = rows[i].product;
         var id = String(product.id);
         if (pickedIds[id]) continue;
         pickedIds[id] = true;
+        var existing = byId[id];
+        var keywords = existing && existing.keywords ? existing.keywords.slice() : [];
+        var searchReasons = existing && existing.searchReasons ? existing.searchReasons.slice() : [];
+        var reasons = existing && existing.reasons ? existing.reasons.slice() : [];
+        if (reasons.indexOf("injected") === -1) reasons.push("injected");
         var candidate = toCandidate(product, {
           score: rows[i].score,
-          reasons: ["injected"],
-          matchReason: reason,
-          injected: true
+          reasons: reasons,
+          searchReasons: searchReasons,
+          nameHit: !!(existing && existing.nameHit),
+          keywords: keywords,
+          matchReason: existing && existing.matchReason
+            ? appendSupplement(existing.matchReason, reason)
+            : reason,
+          injected: true,
+          injectKind: injectKind
         });
         picked.push(candidate);
         injected.push(candidate);
@@ -393,14 +466,14 @@
       var spinePool = collectCatalogMatches(catalog, excludeBaihua, isSpineAlignProduct);
       append(pickInjected(spinePool, pickedIds, SPINE_INJECT_LIMIT, function (product) {
         return scoreSpineProduct(product, extracted, segments);
-      }, 80), SPINE_MATCH_REASON);
+      }, 80), SPINE_MATCH_REASON, "spine");
     }
 
     if (includePoju) {
       var pojuPool = collectCatalogMatches(catalog, excludeBaihua, isPojuProduct);
       append(pickInjected(pojuPool, pickedIds, POJU_INJECT_LIMIT, function (product) {
         return scorePojuProduct(product, extracted);
-      }, 90), POJU_MATCH_REASON);
+      }, 90), POJU_MATCH_REASON, "poju");
     }
 
     return injected;
@@ -417,7 +490,7 @@
     var nameMatches = findNameMatches(catalog, extracted, excludeBaihua);
     var scored = Object.create(null);
 
-    function consider(product, score, reason, keyword) {
+    function consider(product, score, reason, keyword, searchReasons) {
       if (!product || !zoneAllowed(product, excludeBaihua)) return;
       var id = String(product.id);
       var row = scored[id];
@@ -426,6 +499,7 @@
           product: product,
           score: 0,
           reasons: [],
+          searchReasons: [],
           keywords: [],
           nameHit: false
         };
@@ -434,6 +508,9 @@
       row.score += score;
       if (reason && row.reasons.indexOf(reason) === -1) row.reasons.push(reason);
       if (keyword && row.keywords.indexOf(keyword) === -1) row.keywords.push(keyword);
+      (searchReasons || []).forEach(function (code) {
+        if (code && code !== "browse" && row.searchReasons.indexOf(code) === -1) row.searchReasons.push(code);
+      });
     }
 
     for (var n = 0; n < nameMatches.length; n++) {
@@ -446,7 +523,7 @@
         }
       }
       if (!product) continue;
-      consider(product, named.score, named.reasons[0] || "name-hit", named.name);
+      consider(product, named.score, named.reasons[0] || "name-hit", named.name, named.reasons);
       scored[String(product.id)].nameHit = true;
     }
 
@@ -467,7 +544,7 @@
         if (termNorm && titleNorm === termNorm) titleBonus = 120000;
         else if (termNorm && titleNorm.indexOf(termNorm) === 0) titleBonus = 50000;
         else if (termNorm && titleNorm.indexOf(termNorm) !== -1) titleBonus = 24000;
-        consider(item.product, item.score + rankBonus + titleBonus, "keyword", term);
+        consider(item.product, item.score + rankBonus + titleBonus, "keyword", term, item.reasons);
         bucket.push({
           product: item.product,
           titleHit: titleBonus > 0,
@@ -484,7 +561,7 @@
     if (extracted.raw) {
       var full = Search.searchProducts(catalog, extracted.raw, { zone: zone, limit: 24 });
       for (var f = 0; f < full.results.length; f++) {
-        consider(full.results[f].product, Math.round(full.results[f].score * 0.15), "full-query", extracted.raw);
+        consider(full.results[f].product, Math.round(full.results[f].score * 0.15), "full-query", extracted.raw, full.results[f].reasons);
       }
     }
 
@@ -494,11 +571,29 @@
       var score = row.score + coverage * 8000;
       if (row.nameHit) score += 200000;
       if (String(productName(row.product)).indexOf("華佗") !== -1) score -= 1200;
+      var extractedTerms = extracted.keywords.map(function (kw) { return kw.term; });
+      var displayKeywords = row.keywords.filter(function (kw) {
+        if (!kw) return false;
+        if (extracted.raw && kw === extracted.raw && extracted.raw.length > 12) return false;
+        return extractedTerms.indexOf(kw) !== -1 || /^\d+$/.test(kw);
+      });
+      if (!displayKeywords.length) {
+        displayKeywords = row.keywords.filter(function (kw) {
+          return !(extracted.raw && kw === extracted.raw && extracted.raw.length > 12);
+        });
+      }
       return toCandidate(row.product, {
         score: score,
-        reasons: row.reasons,
+        reasons: row.reasons.concat(row.searchReasons),
+        searchReasons: row.searchReasons,
         nameHit: row.nameHit,
-        keywords: row.keywords
+        keywords: row.keywords,
+        matchReason: formatMatchReason({
+          keywords: displayKeywords,
+          searchReasons: row.searchReasons,
+          reasons: row.reasons,
+          nameHit: row.nameHit
+        })
       });
     });
 
@@ -534,7 +629,23 @@
     var injected = injectThematicCandidates(catalog, extracted, picked, pickedIds, {
       excludeBaihua: excludeBaihua,
       includeSpine: includeSpine,
-      includePoju: includePoju
+      includePoju: includePoju,
+      byId: byId
+    });
+
+    picked.forEach(function (item) {
+      var product = {
+        id: item.id,
+        title: item.title || item.name,
+        name: item.name,
+        category: item.category || item.time || ""
+      };
+      if (includeSpine && isSpineAlignProduct(product)) {
+        item.matchReason = appendSupplement(item.matchReason, SPINE_SUPPLEMENT_REASON);
+      }
+      if (includePoju && isPojuProduct(product)) {
+        item.matchReason = appendSupplement(item.matchReason, POJU_SUPPLEMENT_REASON);
+      }
     });
 
     var candidates = picked;
@@ -577,6 +688,7 @@
     conciseDesc: conciseDesc,
     findNameMatches: findNameMatches,
     toCandidate: toCandidate,
+    formatMatchReason: formatMatchReason,
     isSpineAlignProduct: isSpineAlignProduct,
     isPojuProduct: isPojuProduct
   };

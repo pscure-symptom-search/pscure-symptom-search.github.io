@@ -497,6 +497,30 @@ button, .link-btn {
 .badge.inject-spine { background: #e8f4ea; color: #1f6b3a; }
 .badge.inject-poju { background: #f3e9ff; color: #5b2d91; }
 
+.match-reason {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: #f7f4ea;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+mark {
+  background: #ffe08a;
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+mark.syn {
+  background: #cfe8ff;
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
 .reason {
   margin: 8px 0 0;
   padding: 10px 12px;

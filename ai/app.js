@@ -34,6 +34,7 @@
     catalog: null,
     products: null,
     retrieval: null,
+    highlightQuery: null,
     aiResult: null,
     tab: "ai",
     busy: false,
@@ -210,6 +211,217 @@
     } catch (err) {
       return false;
     }
+  }
+
+  function uniqueTerms(list) {
+    var seen = Object.create(null);
+    var out = [];
+    for (var i = 0; i < (list || []).length; i++) {
+      var item = list[i];
+      if (!item || seen[item]) continue;
+      seen[item] = true;
+      out.push(item);
+    }
+    return out;
+  }
+
+  function buildLocalHighlightQuery(retrieval) {
+    var Search = window.PscureSearch;
+    var keywords = ((retrieval && retrieval.keywords) || []).map(function (kw) {
+      return typeof kw === "string" ? kw : (kw && kw.term);
+    }).filter(Boolean);
+    var raw = (retrieval && retrieval.query && retrieval.query.raw) || "";
+    var direct = [];
+    var terms = [];
+
+    function addExpanded(term) {
+      if (!term) return;
+      var expanded = Search && Search.expandQuery ? Search.expandQuery(term) : { norm: term, terms: [term] };
+      if (expanded.norm) direct.push(expanded.norm);
+      (expanded.terms || []).forEach(function (item) { terms.push(item); });
+    }
+
+    keywords.forEach(addExpanded);
+    if (!direct.length && raw) addExpanded(raw);
+
+    direct = uniqueTerms(direct);
+    return {
+      raw: raw,
+      norm: direct[0] || "",
+      directTerms: direct,
+      terms: uniqueTerms(terms.concat(direct)),
+      isId: false
+    };
+  }
+
+  function findNormMatches(norm, term) {
+    var hits = [];
+    if (!norm || !term) return hits;
+    var from = 0;
+    while (from <= norm.length - term.length) {
+      var idx = norm.indexOf(term, from);
+      if (idx === -1) break;
+      hits.push({ start: idx, end: idx + term.length, len: term.length });
+      from = idx + 1;
+    }
+    return hits;
+  }
+
+  function mapNormRange(info, start, end) {
+    if (!info.map.length || start < 0 || end <= start || end > info.map.length) return null;
+    return {
+      start: info.map[start],
+      end: info.map[end - 1] + 1
+    };
+  }
+
+  function paintRange(labels, range, kind, emptyOnly) {
+    if (!range) return;
+    for (var i = range.start; i < range.end && i < labels.length; i++) {
+      if (i < 0) continue;
+      if (emptyOnly && labels[i]) continue;
+      labels[i] = kind;
+    }
+  }
+
+  function collectMappedRanges(info, terms) {
+    var ranges = [];
+    for (var t = 0; t < terms.length; t++) {
+      var matches = findNormMatches(info.norm, terms[t]);
+      for (var i = 0; i < matches.length; i++) {
+        var mapped = mapNormRange(info, matches[i].start, matches[i].end);
+        if (!mapped) continue;
+        mapped.len = mapped.end - mapped.start;
+        ranges.push(mapped);
+      }
+    }
+    ranges.sort(function (a, b) {
+      if (b.len !== a.len) return b.len - a.len;
+      return a.start - b.start;
+    });
+    return ranges;
+  }
+
+  function labelLocalMatches(text, expanded) {
+    var Zh = window.PscureZh;
+    var raw = String(text == null ? "" : text);
+    if (!Zh || !Zh.normalizeWithMap) {
+      return { info: { origChars: Array.from(raw), norm: raw, map: [] }, labels: [] };
+    }
+    var info = Zh.normalizeWithMap(raw);
+    var labels = new Array(info.origChars.length);
+    for (var i = 0; i < labels.length; i++) labels[i] = null;
+    if (!expanded) return { info: info, labels: labels };
+
+    var directTerms = uniqueTerms(expanded.directTerms && expanded.directTerms.length ? expanded.directTerms : (expanded.norm ? [expanded.norm] : []));
+    var synonyms = (expanded.terms || []).filter(function (term) {
+      return term && directTerms.indexOf(term) === -1;
+    });
+    var synRanges = collectMappedRanges(info, synonyms);
+    for (var s = 0; s < synRanges.length; s++) paintRange(labels, synRanges[s], "syn", true);
+    var directRanges = collectMappedRanges(info, directTerms);
+    for (var d = 0; d < directRanges.length; d++) paintRange(labels, directRanges[d], "direct", false);
+    return { info: info, labels: labels };
+  }
+
+  function renderLabeledHtml(info, labels) {
+    var html = "";
+    var i = 0;
+    while (i < info.origChars.length) {
+      var kind = labels[i];
+      var j = i + 1;
+      while (j < info.origChars.length && labels[j] === kind) j += 1;
+      var chunk = escapeHtml(info.origChars.slice(i, j).join(""));
+      if (kind === "direct") html += "<mark>" + chunk + "</mark>";
+      else if (kind === "syn") html += '<mark class="syn">' + chunk + "</mark>";
+      else html += chunk;
+      i = j;
+    }
+    return html;
+  }
+
+  function highlightLocalHtml(text, expanded) {
+    var raw = String(text == null ? "" : text);
+    if (!expanded || (!(expanded.directTerms && expanded.directTerms.length) && !expanded.norm)) {
+      return escapeHtml(raw);
+    }
+    var labeled = labelLocalMatches(raw, expanded);
+    if (!labeled.info.origChars) return escapeHtml(raw);
+    return renderLabeledHtml(labeled.info, labeled.labels);
+  }
+
+  function firstMatchIndex(labels) {
+    for (var i = 0; i < labels.length; i++) {
+      if (labels[i]) return i;
+    }
+    return -1;
+  }
+
+  function lastMatchEnd(labels, from) {
+    var end = from + 1;
+    while (end < labels.length && labels[end]) end += 1;
+    return end;
+  }
+
+  function collapsedLocalWindow(text, expanded) {
+    var labeled = labelLocalMatches(text, expanded);
+    var chars = labeled.info.origChars;
+    var first = firstMatchIndex(labeled.labels);
+    var lateThreshold = 36;
+    var lead = 18;
+    var windowSize = 96;
+    if (first < 0 || first <= lateThreshold) {
+      return { text: text, prefix: false, suffix: false, shifted: false };
+    }
+    var start = Math.max(0, first - lead);
+    var matchEnd = lastMatchEnd(labeled.labels, first);
+    var end = Math.min(chars.length, Math.max(start + windowSize, matchEnd));
+    return {
+      text: chars.slice(start, end).join(""),
+      prefix: start > 0,
+      suffix: end < chars.length,
+      shifted: start > 0
+    };
+  }
+
+  function buildLocalDescView(desc, expanded) {
+    var raw = String(desc == null ? "" : desc).trim();
+    if (!raw) {
+      var empty = "（此商品尚無公開說明）";
+      return {
+        fullHtml: escapeHtml(empty),
+        collapsedHtml: escapeHtml(empty),
+        canExpand: false
+      };
+    }
+    var fullHtml = highlightLocalHtml(raw, expanded);
+    var canExpand = raw.length > 72 || raw.indexOf("\n") !== -1;
+    var collapsedHtml = fullHtml;
+    if (expanded && ((expanded.directTerms && expanded.directTerms.length) || expanded.norm)) {
+      var snip = collapsedLocalWindow(raw, expanded);
+      if (snip.shifted) {
+        var flat = snip.text.replace(/\s+/g, " ").trim();
+        collapsedHtml =
+          (snip.prefix ? "…" : "") +
+          highlightLocalHtml(flat, expanded) +
+          (snip.suffix ? "…" : "");
+        canExpand = true;
+      }
+    }
+    return {
+      fullHtml: fullHtml,
+      collapsedHtml: collapsedHtml,
+      canExpand: canExpand
+    };
+  }
+
+  function localMatchReasonText(item) {
+    if (!item) return "";
+    if (item.matchReason) return item.matchReason;
+    if (window.PscureAiRetrieve && window.PscureAiRetrieve.formatMatchReason) {
+      return window.PscureAiRetrieve.formatMatchReason(item);
+    }
+    return "";
   }
 
   function showToast(message) {
@@ -1050,25 +1262,45 @@
     var reason = options.reason ? '<p class="reason">' + escapeHtml(options.reason) + "</p>" : "";
     var rank = options.rank ? '<span class="rank">' + options.rank + "</span>" : "";
     var nameHit = item.nameHit ? '<span class="badge name-hit">品名直接命中</span>' : "";
-    var injectClass = item.matchReason && item.matchReason.indexOf("破局") !== -1 ? "badge inject-poju" : "badge inject-spine";
-    var injectBadge = item.matchReason ? '<span class="' + injectClass + '">' + escapeHtml(item.matchReason) + "</span>" : "";
-    var canExpand = desc.length > 72 || desc.indexOf("\n") !== -1;
+    var injectKind = item.injectKind || "";
+    var matchReasonText = options.local ? localMatchReasonText(item) : "";
+    var showSpine = injectKind === "spine" || (matchReasonText && matchReasonText.indexOf("脊骨／筋骨正位") !== -1);
+    var showPoju = injectKind === "poju" || (matchReasonText && matchReasonText.indexOf("破局陣法") !== -1);
+    var injectBadge = "";
+    if (options.local && showSpine) injectBadge += '<span class="badge inject-spine">補充候選：脊骨／筋骨正位</span>';
+    if (options.local && showPoju) injectBadge += '<span class="badge inject-poju">補充候選：破局陣法</span>';
+    if (!options.local && item.matchReason) {
+      var injectClass = item.matchReason.indexOf("破局") !== -1 ? "badge inject-poju" : "badge inject-spine";
+      injectBadge = '<span class="' + injectClass + '">' + escapeHtml(item.matchReason) + "</span>";
+    }
+    var highlightQuery = options.local ? (options.highlightQuery || state.highlightQuery) : null;
+    var titleHtml = options.local ? highlightLocalHtml(name, highlightQuery) : escapeHtml(name);
+    var descSource = options.local ? (item.fullDesc || desc) : desc;
+    var view = options.local ? buildLocalDescView(descSource, highlightQuery) : null;
+    var canExpand = options.local ? view.canExpand : (desc.length > 72 || desc.indexOf("\n") !== -1);
+    var descHtml = options.local
+      ? (view.canExpand ? view.collapsedHtml : view.fullHtml)
+      : escapeHtml(desc || "（此商品尚無公開說明）");
+    var matchReason = matchReasonText
+      ? '<p class="match-reason">篩選原因：' + escapeHtml(matchReasonText) + "</p>"
+      : "";
     var productUrl = (product && product.url) || (item && item.url) || "";
     var productLink = isHttpUrl(productUrl)
       ? '<a class="link-btn" href="' + escapeHtml(productUrl) + '" target="_blank" rel="noopener noreferrer">開啟商品頁</a>'
       : "";
     return (
-      '<article class="card" data-id="' + escapeHtml(product.id || item.id) + '">' +
+      '<article class="card" data-id="' + escapeHtml(product.id || item.id) + '"' + (options.local ? ' data-local-card="1"' : "") + ">" +
         '<div class="pid">編號 ' + escapeHtml(product.id || item.id) + "</div>" +
-        "<h2>" + rank + "<span>" + escapeHtml(name) + "</span></h2>" +
+        "<h2>" + rank + "<span>" + titleHtml + "</span></h2>" +
         '<div class="badges">' +
           '<span class="' + zoneClass + '">' + escapeHtml(zone) + "</span>" +
           (category ? '<span class="badge">' + escapeHtml(category) + "</span>" : "") +
           nameHit +
           injectBadge +
         "</div>" +
+        matchReason +
         reason +
-        '<p class="desc' + (canExpand ? " collapsed" : "") + '">' + escapeHtml(desc || "（此商品尚無公開說明）") + "</p>" +
+        '<p class="desc' + (canExpand ? " collapsed" : "") + '">' + descHtml + "</p>" +
         '<div class="card-actions">' +
           (canExpand ? '<button class="ghost-btn toggle-desc" type="button">展開說明</button>' : "") +
           '<button class="copy-btn" type="button" data-copy="' + escapeHtml(name) + '">複製商品名</button>' +
@@ -1083,12 +1315,14 @@
       return '<div class="empty">快速篩選沒有找到候選商品，可改用較短的症狀關鍵字，或關閉「排除百花齊放區」。</div>';
     }
     var keywordText = (retrieval.keywords || []).map(function (kw) { return kw.term; }).join("、");
+    var highlightQuery = buildLocalHighlightQuery(retrieval);
+    state.highlightQuery = highlightQuery;
     var html = '<p class="status-line">抽出關鍵字：' + escapeHtml(keywordText || "（無）") +
       "　候選 " + retrieval.candidates.length + " 筆" +
       (retrieval.nameMatchCount ? "　品名直接命中 " + retrieval.nameMatchCount + " 筆" : "") +
       "</p>";
     html += retrieval.candidates.map(function (item, idx) {
-      return productCard(item, idx, {});
+      return productCard(item, idx, { local: true, highlightQuery: highlightQuery });
     }).join("");
     return html;
   }
@@ -1521,6 +1755,17 @@
           var desc = card && card.querySelector(".desc");
           if (!desc) return;
           var collapsed = desc.classList.toggle("collapsed");
+          if (card.getAttribute("data-local-card") === "1" && state.retrieval) {
+            var localItem = null;
+            var localId = card.getAttribute("data-id");
+            (state.retrieval.candidates || []).forEach(function (row) {
+              if (String(row.id) === String(localId)) localItem = row;
+            });
+            if (localItem) {
+              var localView = buildLocalDescView(localItem.fullDesc || localItem.desc || "", state.highlightQuery);
+              desc.innerHTML = collapsed ? localView.collapsedHtml : localView.fullHtml;
+            }
+          }
           toggle.textContent = collapsed ? "展開說明" : "收合說明";
           return;
         }
