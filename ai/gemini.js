@@ -27,19 +27,20 @@
     required: ["summary", "recommendations"]
   };
 
-  var DEFAULT_MODEL = "gemini-3.8-flash";
+  var DEFAULT_MODEL = "gemini-3.5-flash-lite";
   var DEFAULT_THINKING_LEVEL = "low";
+  var DEFAULT_MAX_OUTPUT_TOKENS = 16384;
   var THINKING_LEVELS = { low: true, medium: true, high: true };
-  var BLOCKED_MODEL_TOKENS = ["embedding", "imagen", "veo", "tts", "audio", "live", "image", "transcribe"];
+  var CURATED_MODELS = {
+    "gemini-3.5-flash-lite": true,
+    "gemini-3.6-flash": true,
+    "gemini-3.8-flash": true
+  };
 
   function endpointUrl(model) {
     return "https://generativelanguage.googleapis.com/v1beta/models/" +
       encodeURIComponent(model) +
       ":generateContent";
-  }
-
-  function modelsListUrl() {
-    return "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100";
   }
 
   function apiHeaders(apiKey, extra) {
@@ -53,9 +54,21 @@
 
   function migrateSavedModel(name) {
     var value = String(name == null ? "" : name).trim();
-    if (value === "gemini-2.5-flash" || value === "gemini-2.0-flash") return DEFAULT_MODEL;
-    if (value === "gemini-2.5-pro") return "gemini-3.8-flash";
+    if (value === "gemini-2.5-flash" || value === "gemini-2.0-flash" || value === "gemini-2.5-pro") {
+      return DEFAULT_MODEL;
+    }
     return value;
+  }
+
+  function isCuratedModel(name) {
+    return !!CURATED_MODELS[String(name == null ? "" : name).trim()];
+  }
+
+  function resolveSavedPickerModel(name) {
+    var value = migrateSavedModel(name);
+    if (!value) return DEFAULT_MODEL;
+    if (value === "custom" || isCuratedModel(value)) return value;
+    return DEFAULT_MODEL;
   }
 
   function usesThinkingLevel(model) {
@@ -65,35 +78,6 @@
   function normalizeThinkingLevel(level) {
     var value = String(level == null ? "" : level).trim().toLowerCase();
     return THINKING_LEVELS[value] ? value : DEFAULT_THINKING_LEVEL;
-  }
-
-  function stripModelPrefix(name) {
-    return String(name || "").replace(/^models\//, "");
-  }
-
-  function isBlockedModelId(id) {
-    var lower = String(id || "").toLowerCase();
-    for (var i = 0; i < BLOCKED_MODEL_TOKENS.length; i++) {
-      if (lower.indexOf(BLOCKED_MODEL_TOKENS[i]) !== -1) return true;
-    }
-    return false;
-  }
-
-  function filterGenerateContentModels(payload) {
-    var models = (payload && payload.models) || [];
-    var out = [];
-    var seen = Object.create(null);
-    for (var i = 0; i < models.length; i++) {
-      var model = models[i] || {};
-      var methods = model.supportedGenerationMethods || [];
-      if (methods.indexOf("generateContent") === -1) continue;
-      var id = stripModelPrefix(model.name);
-      if (!id || seen[id] || isBlockedModelId(id)) continue;
-      seen[id] = true;
-      out.push(id);
-    }
-    out.sort();
-    return out;
   }
 
   function applyGenerationControls(generationConfig, options) {
@@ -133,9 +117,7 @@
         parts: [{ text: String(options.systemPrompt) }]
       };
     }
-    if (options.maxOutputTokens) {
-      body.generationConfig.maxOutputTokens = options.maxOutputTokens;
-    }
+    body.generationConfig.maxOutputTokens = options.maxOutputTokens || DEFAULT_MAX_OUTPUT_TOKENS;
     return body;
   }
 
@@ -381,7 +363,7 @@
       return withTechnicalSuffix("Gemini 額度已用完或請求太頻繁。請稍後再試，或改用其他模型。", payload, status);
     }
     if (/not found|404|is not found|not supported/.test(blob)) {
-      return withTechnicalSuffix("找不到這個模型名稱。請改選清單中的模型，或按「偵測可用模型」查看此金鑰可用的模型。", payload, status);
+      return withTechnicalSuffix("找不到這個模型名稱。請改選清單中的模型，或改用自訂模型名稱。", payload, status);
     }
     if (/schema|mime|invalid argument|400/.test(blob)) {
       return withTechnicalSuffix("模型拒絕了這次請求格式。可改用其他模型，或稍後再試。", payload, status);
@@ -436,12 +418,12 @@
     DEFAULT_THINKING_LEVEL: DEFAULT_THINKING_LEVEL,
     RESPONSE_SCHEMA: RESPONSE_SCHEMA,
     endpointUrl: endpointUrl,
-    modelsListUrl: modelsListUrl,
     apiHeaders: apiHeaders,
     migrateSavedModel: migrateSavedModel,
+    isCuratedModel: isCuratedModel,
+    resolveSavedPickerModel: resolveSavedPickerModel,
     usesThinkingLevel: usesThinkingLevel,
     normalizeThinkingLevel: normalizeThinkingLevel,
-    filterGenerateContentModels: filterGenerateContentModels,
     buildGenerateBody: buildGenerateBody,
     buildTestConnectionBody: buildTestConnectionBody,
     extractTextFromApiResponse: extractTextFromApiResponse,
