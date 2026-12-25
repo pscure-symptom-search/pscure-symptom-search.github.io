@@ -1,16 +1,16 @@
 :root {
-  --bg: #fbf6ee;
-  --bg-accent: #f6e3d6;
-  --paper: #fffdf9;
-  --ink: #2a211b;
-  --muted: #6b5c50;
-  --line: #e6d8c8;
-  --brand: #b4532a;
-  --brand-dark: #8a3c1c;
-  --brand-soft: #f6e3d6;
-  --chip: #faf0e4;
+  --bg: #f4efe6;
+  --bg-accent: #e7f0ea;
+  --paper: #fffdf8;
+  --ink: #1f2a24;
+  --muted: #5d6b63;
+  --line: #d9d0c1;
+  --brand: #1f6b4a;
+  --brand-dark: #154833;
+  --brand-soft: #dceadf;
+  --chip: #f7f1e6;
   --warn: #8a4b12;
-  --shadow: 0 10px 30px rgba(90, 60, 30, 0.08);
+  --shadow: 0 10px 30px rgba(31, 42, 36, 0.08);
   --radius: 18px;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
@@ -21,7 +21,7 @@ html { -webkit-text-size-adjust: 100%; }
 body {
   font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Heiti TC", sans-serif;
   background:
-    radial-gradient(1200px 400px at 50% -80px, #f6e3d6 0%, transparent 60%),
+    radial-gradient(1200px 400px at 50% -80px, #dceadf 0%, transparent 60%),
     var(--bg);
   color: var(--ink);
   line-height: 1.55;
@@ -76,7 +76,7 @@ h1 {
   top: 0;
   z-index: 5;
   padding-top: 4px;
-  background: linear-gradient(var(--paper) 70%, rgba(255, 253, 249, 0));
+  background: linear-gradient(var(--paper) 70%, rgba(255, 253, 248, 0));
 }
 
 .search-box {
@@ -219,7 +219,7 @@ h1 {
 
 .desc {
   margin: 10px 0 0;
-  color: #3f342c;
+  color: #314039;
   white-space: pre-wrap;
   font-size: 15px;
 }
@@ -298,7 +298,7 @@ mark.syn {
   left: 50%;
   bottom: calc(18px + var(--safe-bottom));
   transform: translateX(-50%) translateY(20px);
-  background: #2a211b;
+  background: #1f2a24;
   color: #fff;
   padding: 10px 14px;
   border-radius: 999px;
