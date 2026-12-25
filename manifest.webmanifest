@@ -3,24 +3,24 @@
   "short_name": "屏山查詢",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#fbf6ee",
-  "theme_color": "#b4532a",
+  "background_color": "#f4efe6",
+  "theme_color": "#1f6b4a",
   "lang": "zh-Hant",
   "icons": [
     {
-      "src": "icon-192-orange.png",
+      "src": "icon-192-green-v3.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "icon-512-orange.png",
+      "src": "icon-512-green-v3.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "favicon.svg?v=2",
+      "src": "favicon.svg?v=3",
       "sizes": "any",
       "type": "image/svg+xml"
     }
