@@ -12,7 +12,7 @@
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="app.css?v=20261225-15">
+  <link rel="stylesheet" href="app.css?v=20261225-16">
 </head>
 <body>
   <div class="app">
@@ -192,6 +192,18 @@
     </div>
     <main id="results" aria-live="polite"></main>
 
+    <details class="card history-panel" id="history-panel">
+      <summary>本機查詢紀錄（<span id="history-count">0</span> 筆・僅存於此裝置、不含照片）</summary>
+      <div class="history-body">
+        <div class="history-actions">
+          <button class="ghost-btn compact" id="export-history" type="button">全部匯出 .txt</button>
+          <button class="ghost-btn compact" id="clear-history" type="button">清空全部</button>
+        </div>
+        <p class="history-empty" id="history-empty">目前還沒有查詢紀錄；成功完成 AI 選品後會自動保存在這裡（最多 30 筆，不存照片）。</p>
+        <div id="history-list"></div>
+      </div>
+    </details>
+
     <footer class="footer">
       <p>本頁僅供個人查找參考，結果依公開商品名稱與說明及模型判斷產生，不能取代專業醫療診斷或治療建議。</p>
       <p id="footer-updated">資料更新時間：載入中…</p>
@@ -199,11 +211,11 @@
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="../js/zh.js?v=20261225-15"></script>
-  <script src="../js/synonyms.js?v=20261225-15"></script>
-  <script src="../js/search.js?v=20261225-15"></script>
-  <script src="retrieve.js?v=20261225-15"></script>
-  <script src="gemini.js?v=20261225-15"></script>
-  <script src="app.js?v=20261225-15"></script>
+  <script src="../js/zh.js?v=20261225-16"></script>
+  <script src="../js/synonyms.js?v=20261225-16"></script>
+  <script src="../js/search.js?v=20261225-16"></script>
+  <script src="retrieve.js?v=20261225-16"></script>
+  <script src="gemini.js?v=20261225-16"></script>
+  <script src="app.js?v=20261225-16"></script>
 </body>
 </html>

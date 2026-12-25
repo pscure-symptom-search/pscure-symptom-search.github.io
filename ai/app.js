@@ -9,7 +9,8 @@
     includePoju: "pscure-ai.includePoju",
     poolSize: "pscure-ai.poolSize",
     prompts: "pscure-ai.prompts",
-    lastQuery: "pscure-ai.lastQuery"
+    lastQuery: "pscure-ai.lastQuery",
+    history: "pscure_ai_history_v1"
   };
 
   var DEFAULT_PROMPT_NAME = "預設提示詞";
@@ -31,6 +32,7 @@
 
   var state = {
     catalog: null,
+    products: null,
     retrieval: null,
     aiResult: null,
     tab: "ai",
@@ -98,6 +100,12 @@
     copyAll: document.getElementById("copy-all"),
     resultTabs: document.getElementById("result-tabs"),
     results: document.getElementById("results"),
+    historyPanel: document.getElementById("history-panel"),
+    historyCount: document.getElementById("history-count"),
+    historyEmpty: document.getElementById("history-empty"),
+    historyList: document.getElementById("history-list"),
+    exportHistory: document.getElementById("export-history"),
+    clearHistoryBtn: document.getElementById("clear-history"),
     footerUpdated: document.getElementById("footer-updated"),
     toast: document.getElementById("toast")
   };
@@ -688,6 +696,335 @@
     syncGenerationControlsUi();
   }
 
+  var HISTORY_LIMIT = 30;
+
+  function historyUid() {
+    return String(Date.now()) + "-" + Math.random().toString(36).slice(2, 6);
+  }
+
+  function looksLikeImagePayload(value) {
+    var text = String(value == null ? "" : value);
+    if (!text) return false;
+    if (/data:image\//i.test(text)) return true;
+    if (/^data:[^,]{0,80};base64,/i.test(text)) return true;
+    if (text.length > 180 && /^[A-Za-z0-9+/=\s]+$/.test(text) && /[+/=]/.test(text)) return true;
+    return false;
+  }
+
+  function plainHistoryText(value) {
+    var text = String(value == null ? "" : value);
+    if (looksLikeImagePayload(text)) return "";
+    return text.replace(/data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=\s]+/gi, "").trim();
+  }
+
+  function sanitizePhotoLabels(labels) {
+    if (!Array.isArray(labels)) return [];
+    var out = [];
+    var seen = Object.create(null);
+    for (var i = 0; i < labels.length; i++) {
+      var item = labels[i];
+      var label = "";
+      if (item && typeof item === "object") {
+        label = plainHistoryText(item.label || item.name || "");
+      } else {
+        label = plainHistoryText(item);
+      }
+      if (!label || looksLikeImagePayload(label) || label.length > 40) continue;
+      if (seen[label]) continue;
+      seen[label] = true;
+      out.push(label);
+    }
+    return out;
+  }
+
+  function sanitizeHistoryRecommendation(rec) {
+    rec = rec || {};
+    var product = rec.product && typeof rec.product === "object" ? rec.product : {};
+    return {
+      id: rec.id != null ? rec.id : (product.id != null ? product.id : ""),
+      name: plainHistoryText(rec.name || product.title || product.name || ""),
+      category: plainHistoryText(rec.category || product.category || product.time || rec.time || ""),
+      reason: plainHistoryText(rec.reason || rec.rationale || ""),
+      priority: Number(rec.priority) || 0,
+      url: (function () {
+        var url = String(rec.url || product.url || "").trim();
+        return looksLikeImagePayload(url) ? "" : url;
+      })()
+    };
+  }
+
+  function sanitizeHistoryEntry(raw) {
+    raw = raw && typeof raw === "object" ? raw : {};
+    var recs = Array.isArray(raw.recommendations) ? raw.recommendations : [];
+    return {
+      id: String(raw.id || historyUid()),
+      createdAt: String(raw.createdAt || new Date().toISOString()),
+      query: plainHistoryText(raw.query || ""),
+      photoLabels: sanitizePhotoLabels(raw.photoLabels),
+      model: plainHistoryText(raw.model || ""),
+      summary: plainHistoryText(raw.summary || ""),
+      recommendations: recs.map(sanitizeHistoryRecommendation)
+    };
+  }
+
+  function loadHistory() {
+    var raw = loadJson(STORAGE.history, []);
+    if (!Array.isArray(raw)) return [];
+    return raw.map(sanitizeHistoryEntry).slice(0, HISTORY_LIMIT);
+  }
+
+  function saveHistory(list) {
+    var clean = (Array.isArray(list) ? list : []).map(sanitizeHistoryEntry).slice(0, HISTORY_LIMIT);
+    saveJson(STORAGE.history, clean);
+    return clean;
+  }
+
+  function addHistoryEntry(entry) {
+    var next = [sanitizeHistoryEntry(entry)].concat(loadHistory());
+    return saveHistory(next);
+  }
+
+  function deleteHistoryEntry(id) {
+    var target = String(id || "");
+    return saveHistory(loadHistory().filter(function (item) { return item.id !== target; }));
+  }
+
+  function clearHistoryEntries() {
+    return saveHistory([]);
+  }
+
+  function pad2(value) {
+    return value < 10 ? "0" + value : String(value);
+  }
+
+  function formatHistoryTimestamp(iso) {
+    var date = new Date(iso);
+    if (isNaN(date.getTime())) return String(iso || "");
+    return date.getFullYear() + "/" + pad2(date.getMonth() + 1) + "/" + pad2(date.getDate()) +
+      " " + pad2(date.getHours()) + ":" + pad2(date.getMinutes());
+  }
+
+  function historyExportStamp(date) {
+    date = date || new Date();
+    return String(date.getFullYear()) + pad2(date.getMonth() + 1) + pad2(date.getDate());
+  }
+
+  function historyExportFilename(date) {
+    return "pscure-ai-history-" + historyExportStamp(date) + ".txt";
+  }
+
+  function photoNoteText(labels) {
+    var clean = sanitizePhotoLabels(labels);
+    return clean.length ? ("含望診照（" + clean.join("、") + "）") : "";
+  }
+
+  function formatHistoryEntryText(entry) {
+    entry = sanitizeHistoryEntry(entry);
+    var lines = [];
+    lines.push("時間：" + formatHistoryTimestamp(entry.createdAt));
+    if (entry.model) lines.push("模型：" + entry.model);
+    lines.push("查詢：" + (entry.query || "（無）"));
+    var photoNote = photoNoteText(entry.photoLabels);
+    if (photoNote) lines.push(photoNote);
+    lines.push("AI 總結：" + (entry.summary || "（無）"));
+    lines.push("推薦商品：");
+    if (!entry.recommendations.length) {
+      lines.push("（無）");
+    } else {
+      entry.recommendations.forEach(function (rec, idx) {
+        lines.push((idx + 1) + ". " + (rec.name || "未命名商品"));
+        if (rec.reason) lines.push("   理由：" + rec.reason);
+      });
+    }
+    return lines.join("\n");
+  }
+
+  function formatHistoryExport(list) {
+    var entries = (Array.isArray(list) ? list : []).map(sanitizeHistoryEntry);
+    var lines = [
+      "屏山 AI 選品・本機查詢紀錄",
+      "僅存文字與推薦結果，不含照片。",
+      "共 " + entries.length + " 筆",
+      ""
+    ];
+    if (!entries.length) {
+      lines.push("目前沒有查詢紀錄。");
+      return lines.join("\n");
+    }
+    entries.forEach(function (entry, idx) {
+      lines.push("========== 第 " + (idx + 1) + " 筆 ==========");
+      lines.push(formatHistoryEntryText(entry));
+      lines.push("");
+    });
+    return lines.join("\n").replace(/\n+$/, "\n");
+  }
+
+  function catalogProducts() {
+    if (state.products && state.products.length) return state.products;
+    if (state.catalog && state.catalog.products) return state.catalog.products;
+    return [];
+  }
+
+  function findCatalogProduct(id) {
+    var products = catalogProducts();
+    var key = String(id == null ? "" : id);
+    if (!key) return null;
+    for (var i = 0; i < products.length; i++) {
+      if (String(products[i].id) === key) return products[i];
+    }
+    return null;
+  }
+
+  function hydrateHistoryRecommendations(recommendations) {
+    return (Array.isArray(recommendations) ? recommendations : []).map(function (rec) {
+      var clean = sanitizeHistoryRecommendation(rec);
+      var product = findCatalogProduct(clean.id);
+      if (!product) {
+        product = {
+          id: clean.id,
+          title: clean.name,
+          name: clean.name,
+          category: clean.category,
+          url: clean.url,
+          desc: ""
+        };
+      }
+      return {
+        id: product.id != null ? product.id : clean.id,
+        name: product.title || product.name || clean.name,
+        category: product.category || clean.category,
+        reason: clean.reason,
+        priority: clean.priority,
+        url: product.url || clean.url,
+        product: product
+      };
+    });
+  }
+
+  function currentPhotoLabels(images) {
+    if (Array.isArray(images) && images.length) {
+      return sanitizePhotoLabels(images.map(function (item) { return item && item.label; }));
+    }
+    var labels = [];
+    ["tongue", "face"].forEach(function (slot) {
+      var photo = ephemeralPhotos[slot];
+      if (photo && photo.label) labels.push(photo.label);
+    });
+    return sanitizePhotoLabels(labels);
+  }
+
+  function saveSuccessfulAiHistory(parsed, meta) {
+    if (!parsed || parsed.ok === false) return loadHistory();
+    meta = meta || {};
+    return addHistoryEntry({
+      id: historyUid(),
+      createdAt: new Date().toISOString(),
+      query: meta.query || "",
+      photoLabels: meta.photoLabels || [],
+      model: meta.model || "",
+      summary: parsed.summary || "",
+      recommendations: parsed.recommendations || []
+    });
+  }
+
+  function truncateHistoryQuery(text) {
+    var value = String(text || "").replace(/\s+/g, " ").trim();
+    if (value.length <= 72) return value || "（無查詢文字）";
+    return value.slice(0, 72) + "…";
+  }
+
+  function renderHistoryPanel() {
+    var entries = loadHistory();
+    if (els.historyCount) els.historyCount.textContent = String(entries.length);
+    if (els.historyEmpty) els.historyEmpty.classList.toggle("hidden", entries.length > 0);
+    if (!els.historyList) return;
+    if (!entries.length) {
+      els.historyList.innerHTML = "";
+      return;
+    }
+    els.historyList.innerHTML = entries.map(function (entry) {
+      var photoNote = photoNoteText(entry.photoLabels);
+      var recCount = (entry.recommendations || []).length;
+      return (
+        '<article class="history-entry" data-history-id="' + escapeHtml(entry.id) + '">' +
+          '<div class="history-meta">' +
+            '<span class="history-time">' + escapeHtml(formatHistoryTimestamp(entry.createdAt)) + "</span>" +
+            (entry.model ? '<span class="badge">' + escapeHtml(entry.model) + "</span>" : "") +
+            (photoNote ? '<span class="badge">' + escapeHtml(photoNote) + "</span>" : "") +
+          "</div>" +
+          '<p class="history-query">' + escapeHtml(truncateHistoryQuery(entry.query)) + "</p>" +
+          '<p class="history-count-line">推薦 ' + recCount + " 項</p>" +
+          '<div class="history-entry-actions">' +
+            '<button class="ghost-btn compact" type="button" data-history-action="view">檢視</button>' +
+            '<button class="ghost-btn compact" type="button" data-history-action="copy">複製</button>' +
+            '<button class="tiny-btn" type="button" data-history-action="delete">刪除</button>' +
+          "</div>" +
+        "</article>"
+      );
+    }).join("");
+  }
+
+  function findHistoryEntry(id) {
+    var target = String(id || "");
+    var entries = loadHistory();
+    for (var i = 0; i < entries.length; i++) {
+      if (entries[i].id === target) return entries[i];
+    }
+    return null;
+  }
+
+  function viewHistoryEntry(id) {
+    var entry = findHistoryEntry(id);
+    if (!entry) {
+      showToast("找不到這筆查詢紀錄");
+      return;
+    }
+    state.aiResult = {
+      ok: true,
+      summary: entry.summary,
+      recommendations: hydrateHistoryRecommendations(entry.recommendations),
+      discarded: []
+    };
+    state.tab = "ai";
+    if (els.statusLine) {
+      els.statusLine.textContent = "檢視歷史紀錄（" + formatHistoryTimestamp(entry.createdAt) + "）";
+    }
+    renderResults();
+    var target = els.results || document.getElementById("results");
+    if (target && target.scrollIntoView) {
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+
+  function copyHistoryEntry(id) {
+    var entry = findHistoryEntry(id);
+    if (!entry) {
+      showToast("找不到這筆查詢紀錄");
+      return;
+    }
+    copyText(formatHistoryEntryText(entry)).then(function () {
+      showToast("已複製這筆查詢紀錄");
+    }).catch(function () {
+      showToast("複製失敗，請長按文字手動複製");
+    });
+  }
+
+  function downloadHistoryExport() {
+    var entries = loadHistory();
+    var text = formatHistoryExport(entries);
+    var blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement("a");
+    link.href = url;
+    link.download = historyExportFilename(new Date());
+    link.rel = "noopener";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    showToast(entries.length ? "已匯出查詢紀錄" : "目前沒有查詢紀錄可匯出");
+  }
+
   function retrieveNow() {
     var query = (els.query.value || "").trim();
     if (!query) {
@@ -794,6 +1131,10 @@
     }
     if (!els.results) return;
     if (!hasRetrieval) {
+      if (state.aiResult) {
+        renderAiResults();
+        return;
+      }
       els.results.innerHTML = "";
       return;
     }
@@ -853,6 +1194,8 @@
     }
 
     var images = snapshotEphemeralPhotos();
+    var photoLabels = currentPhotoLabels(images);
+    var queryText = (els.query && els.query.value) || "";
     setBusy(true);
     if (els.statusLine) {
       els.statusLine.textContent = "已完成快速篩選，正在請 Gemini 從 " + retrieval.candidates.length + " 筆候選中選品…（最多等待 90 秒）";
@@ -882,6 +1225,8 @@
       state.aiResult = parsed;
       state.tab = "ai";
       if (els.statusLine) els.statusLine.textContent = "AI 選品完成，共推薦 " + parsed.recommendations.length + " 項。";
+      saveSuccessfulAiHistory(parsed, { query: queryText, photoLabels: photoLabels, model: model });
+      renderHistoryPanel();
       renderResults();
     }).catch(function (err) {
       if (!isCurrentRequest(req)) return;
@@ -1142,6 +1487,34 @@
         });
       });
     }
+    if (els.exportHistory) {
+      els.exportHistory.addEventListener("click", downloadHistoryExport);
+    }
+    if (els.clearHistoryBtn) {
+      els.clearHistoryBtn.addEventListener("click", function () {
+        if (!window.confirm("確定要清空所有本機查詢紀錄嗎？")) return;
+        clearHistoryEntries();
+        renderHistoryPanel();
+        showToast("已清空本機查詢紀錄");
+      });
+    }
+    if (els.historyList) {
+      els.historyList.addEventListener("click", function (ev) {
+        var btn = ev.target.closest("[data-history-action]");
+        if (!btn) return;
+        var card = btn.closest("[data-history-id]");
+        var id = card && card.getAttribute("data-history-id");
+        if (!id) return;
+        var action = btn.getAttribute("data-history-action");
+        if (action === "view") viewHistoryEntry(id);
+        else if (action === "copy") copyHistoryEntry(id);
+        else if (action === "delete") {
+          deleteHistoryEntry(id);
+          renderHistoryPanel();
+          showToast("已刪除這筆查詢紀錄");
+        }
+      });
+    }
     if (els.results) {
       els.results.addEventListener("click", function (ev) {
         var toggle = ev.target.closest(".toggle-desc");
@@ -1176,6 +1549,8 @@
     updateStatusPill();
     renderPhotoSlot("tongue");
     renderPhotoSlot("face");
+    saveHistory(loadHistory());
+    renderHistoryPanel();
 
     fetch("../data/products.json", { cache: "no-cache" })
       .then(function (res) {
@@ -1187,6 +1562,7 @@
           throw new Error("搜尋模組尚未載入完成");
         }
         state.catalog = window.PscureSearch.prepareCatalog(payload);
+        state.products = state.catalog.products || [];
         if (els.footerUpdated) {
           els.footerUpdated.textContent = "資料更新時間：" + (payload.updatedAt || "未知") + "（台北時間）";
         }
