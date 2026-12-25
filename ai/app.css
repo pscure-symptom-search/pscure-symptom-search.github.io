@@ -388,6 +388,22 @@ button, .link-btn {
   margin-top: 12px;
 }
 
+.card-actions .ghost-btn,
+.card-actions .copy-btn,
+.card-actions .link-btn {
+  flex: 1 1 132px;
+  min-height: 46px;
+  padding: 10px 12px;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.card-actions .link-btn {
+  background: #fff;
+  color: var(--brand-dark);
+  border: 1px solid var(--brand);
+}
+
 .empty, .error {
   background: var(--paper);
   border: 1px dashed var(--line);

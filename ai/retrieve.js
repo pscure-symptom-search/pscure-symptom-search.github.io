@@ -576,6 +576,7 @@
     candidatesForModel: candidatesForModel,
     conciseDesc: conciseDesc,
     findNameMatches: findNameMatches,
+    toCandidate: toCandidate,
     isSpineAlignProduct: isSpineAlignProduct,
     isPojuProduct: isPojuProduct
   };

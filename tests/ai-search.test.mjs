@@ -32,6 +32,13 @@ assert.ok(
   retrieval.candidates.every((item) => item.id && item.name && item.zone && "time" in item && "desc" in item),
   "each candidate should include id, name, zone, time, and desc"
 );
+assert.ok(
+  retrieval.candidates.every((item) => {
+    const product = catalog.products.find((row) => String(row.id) === String(item.id));
+    return product && item.url === product.url && /^https?:\/\//.test(item.url);
+  }),
+  "retrieveCandidates should preserve each product url"
+);
 
 const titles = retrieval.candidates.map((item) => item.name).join("\n");
 assert.ok(/失眠|睡|頭痛|腰|痠|酸/.test(titles), "candidates should include products related to the extracted symptoms");
@@ -61,6 +68,8 @@ assert.deepEqual(Object.keys(modelRows[0]).sort(), ["desc", "id", "name", "time"
 const catalogIndexProducts = catalog.products;
 const real = catalogIndexProducts.find((item) => item.title === "失眠");
 assert.ok(real, "catalog should contain 失眠");
+assert.equal(Retrieve.toCandidate(real).url, real.url, "toCandidate should preserve product url");
+assert.match(Retrieve.toCandidate(real).url, /^https?:\/\//, "toCandidate url should be an http(s) product page");
 
 const fenced = [
   "```json",
@@ -246,6 +255,11 @@ assert.match(aiApp, /標與本分層、數量精簡與去重/);
 assert.match(aiApp, /pscure-ai\.includeSpine/);
 assert.match(aiApp, /pscure-ai\.includePoju/);
 assert.match(aiApp, /PREVIOUS_DEFAULT_PROMPT/);
+assert.match(aiApp, /開啟商品頁/);
+assert.match(aiApp, /class="link-btn"/);
+assert.match(aiApp, /target="_blank"/);
+assert.match(aiApp, /rel="noopener noreferrer"/);
+assert.match(aiApp, /var productUrl = \(product && product\.url\) \|\| \(item && item\.url\) \|\| ""/);
 
 function isSpineItem(item) {
   return /脊骨|脊椎|整脊|正骨|筋骨|頸椎|胸椎|腰椎|骨盆|骶骨|薦骨|椎間盤|調正|活化整條脊椎/.test(item.name || "");

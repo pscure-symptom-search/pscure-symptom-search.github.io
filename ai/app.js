@@ -218,6 +218,17 @@
       .replace(/'/g, "&#39;");
   }
 
+  function isHttpUrl(value) {
+    var text = String(value || "").trim();
+    if (!/^https?:\/\//i.test(text)) return false;
+    try {
+      var parsed = new URL(text);
+      return parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch (err) {
+      return false;
+    }
+  }
+
   function showToast(message) {
     els.toast.textContent = message;
     els.toast.classList.add("show");
@@ -414,6 +425,10 @@
     var injectClass = item.matchReason && item.matchReason.indexOf("破局") !== -1 ? "badge inject-poju" : "badge inject-spine";
     var injectBadge = item.matchReason ? '<span class="' + injectClass + '">' + escapeHtml(item.matchReason) + "</span>" : "";
     var canExpand = desc.length > 72 || desc.indexOf("\n") !== -1;
+    var productUrl = (product && product.url) || (item && item.url) || "";
+    var productLink = isHttpUrl(productUrl)
+      ? '<a class="link-btn" href="' + escapeHtml(productUrl) + '" target="_blank" rel="noopener noreferrer">開啟商品頁</a>'
+      : "";
     return (
       '<article class="card" data-id="' + escapeHtml(product.id || item.id) + '">' +
         '<div class="pid">編號 ' + escapeHtml(product.id || item.id) + "</div>" +
@@ -429,6 +444,7 @@
         '<div class="card-actions">' +
           (canExpand ? '<button class="ghost-btn toggle-desc" type="button">展開說明</button>' : "") +
           '<button class="copy-btn" type="button" data-copy="' + escapeHtml(name) + '">複製商品名</button>' +
+          productLink +
         "</div>" +
       "</article>"
     );
