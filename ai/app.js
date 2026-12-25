@@ -257,6 +257,7 @@
     var model = Gemini.resolveSavedPickerModel
       ? Gemini.resolveSavedPickerModel(savedModel || defaultModel())
       : ((Gemini.migrateSavedModel && Gemini.migrateSavedModel(savedModel || defaultModel())) || defaultModel());
+    if (model === "gemini-3.6-flash") model = "gemini-3.8-flash";
     var custom = Gemini.migrateSavedModel ? Gemini.migrateSavedModel(savedCustom || "") : (savedCustom || "");
     if (els.customModel) els.customModel.value = custom;
     if (!els.modelSelect) {
@@ -265,7 +266,7 @@
     }
     if (model === "custom") {
       els.modelSelect.value = "custom";
-    } else if (Gemini.isCuratedModel ? Gemini.isCuratedModel(model) : (model === "gemini-3.5-flash-lite" || model === "gemini-3.6-flash" || model === "gemini-3.8-flash")) {
+    } else if (Gemini.isCuratedModel ? Gemini.isCuratedModel(model) : (model === "gemini-3.5-flash-lite" || model === "gemini-3.8-flash")) {
       els.modelSelect.value = model;
     } else {
       model = defaultModel();

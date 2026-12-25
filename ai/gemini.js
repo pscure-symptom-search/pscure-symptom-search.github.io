@@ -33,7 +33,6 @@
   var THINKING_LEVELS = { low: true, medium: true, high: true };
   var CURATED_MODELS = {
     "gemini-3.5-flash-lite": true,
-    "gemini-3.6-flash": true,
     "gemini-3.8-flash": true
   };
 
@@ -67,6 +66,7 @@
   function resolveSavedPickerModel(name) {
     var value = migrateSavedModel(name);
     if (!value) return DEFAULT_MODEL;
+    if (value === "gemini-3.6-flash") return "gemini-3.8-flash";
     if (value === "custom" || isCuratedModel(value)) return value;
     return DEFAULT_MODEL;
   }

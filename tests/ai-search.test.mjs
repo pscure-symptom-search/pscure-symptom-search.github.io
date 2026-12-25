@@ -223,12 +223,12 @@ assert.equal(Gemini.migrateSavedModel("gemini-2.5-pro"), "gemini-3.5-flash-lite"
 assert.equal(Gemini.migrateSavedModel("gemini-3.6-flash"), "gemini-3.6-flash");
 assert.equal(Gemini.migrateSavedModel(""), "");
 assert.equal(Gemini.isCuratedModel("gemini-3.5-flash-lite"), true);
-assert.equal(Gemini.isCuratedModel("gemini-3.6-flash"), true);
+assert.equal(Gemini.isCuratedModel("gemini-3.6-flash"), false);
 assert.equal(Gemini.isCuratedModel("gemini-3.8-flash"), true);
 assert.equal(Gemini.isCuratedModel("custom"), false);
 assert.equal(Gemini.isCuratedModel("gemini-2.5-flash"), false);
 assert.equal(Gemini.resolveSavedPickerModel("gemini-3.5-flash-lite"), "gemini-3.5-flash-lite");
-assert.equal(Gemini.resolveSavedPickerModel("gemini-3.6-flash"), "gemini-3.6-flash");
+assert.equal(Gemini.resolveSavedPickerModel("gemini-3.6-flash"), "gemini-3.8-flash");
 assert.equal(Gemini.resolveSavedPickerModel("gemini-3.8-flash"), "gemini-3.8-flash");
 assert.equal(Gemini.resolveSavedPickerModel("custom"), "custom");
 assert.equal(Gemini.resolveSavedPickerModel("gemini-2.5-flash"), "gemini-3.5-flash-lite");
@@ -306,7 +306,7 @@ assert.equal(Gemini.apiHeaders("AQ.example-key", { "Content-Type": "application/
 
 const aiHtml = fs.readFileSync(path.join(root, "ai/index.html"), "utf8");
 assert.match(aiHtml, /gemini-3\.5-flash-lite（預設・免費最穩）/);
-assert.match(aiHtml, /gemini-3\.6-flash（均衡進階）/);
+assert.ok(!aiHtml.includes("gemini-3.6-flash"), "gemini-3.6-flash should be removed from the /ai/ picker HTML");
 assert.match(aiHtml, /gemini-3\.8-flash（深度推理・免費層較易塞車）/);
 assert.match(aiHtml, /<option value="gemini-3\.5-flash-lite" selected>/);
 assert.match(aiHtml, /自訂模型名稱/);
@@ -316,8 +316,8 @@ assert.ok(modelSelectMatch, "model-select dropdown should exist");
 const modelOptionValues = [...modelSelectMatch[1].matchAll(/<option value="([^"]+)"/g)].map((match) => match[1]);
 assert.deepEqual(
   modelOptionValues,
-  ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash", "custom"],
-  "model-select should keep only the 3 curated models plus custom"
+  ["gemini-3.5-flash-lite", "gemini-3.8-flash", "custom"],
+  "model-select should keep only the curated models plus custom"
 );
 assert.match(aiHtml, /id="thinking-level"/);
 assert.match(aiHtml, /思考等級（Thinking Level）/);
@@ -345,13 +345,14 @@ assert.match(aiHtml, /自動納入脊骨／筋骨正位候選/);
 assert.match(aiHtml, /id="include-poju"/);
 assert.match(aiHtml, /自動納入破局陣法候選/);
 assert.match(aiHtml, /id="exclude-baihua"/);
-assert.match(aiHtml, /href="app\.css\?v=[^"]+"/, "ai/index.html should cache-bust app.css");
-assert.match(aiHtml, /src="gemini\.js\?v=[^"]+"/, "ai/index.html should cache-bust gemini.js");
-assert.match(aiHtml, /src="app\.js\?v=[^"]+"/, "ai/index.html should cache-bust app.js");
-assert.match(aiHtml, /src="\.\.\/js\/zh\.js\?v=[^"]+"/, "ai/index.html should cache-bust zh.js");
-assert.match(aiHtml, /src="\.\.\/js\/synonyms\.js\?v=[^"]+"/, "ai/index.html should cache-bust synonyms.js");
-assert.match(aiHtml, /src="\.\.\/js\/search\.js\?v=[^"]+"/, "ai/index.html should cache-bust search.js");
-assert.match(aiHtml, /src="retrieve\.js\?v=[^"]+"/, "ai/index.html should cache-bust retrieve.js");
+assert.match(aiHtml, /href="app\.css\?v=20261225-9"/, "ai/index.html should cache-bust app.css");
+assert.match(aiHtml, /src="gemini\.js\?v=20261225-9"/, "ai/index.html should cache-bust gemini.js");
+assert.match(aiHtml, /src="app\.js\?v=20261225-9"/, "ai/index.html should cache-bust app.js");
+assert.match(aiHtml, /src="\.\.\/js\/zh\.js\?v=20261225-9"/, "ai/index.html should cache-bust zh.js");
+assert.match(aiHtml, /src="\.\.\/js\/synonyms\.js\?v=20261225-9"/, "ai/index.html should cache-bust synonyms.js");
+assert.match(aiHtml, /src="\.\.\/js\/search\.js\?v=20261225-9"/, "ai/index.html should cache-bust search.js");
+assert.match(aiHtml, /src="retrieve\.js\?v=20261225-9"/, "ai/index.html should cache-bust retrieve.js");
+assert.ok(!aiHtml.includes("20261225-8"), "ai/index.html should bump cache-busters from 20261225-8 to 20261225-9");
 
 const aiApp = fs.readFileSync(path.join(root, "ai/app.js"), "utf8");
 assert.match(aiApp, /var DEFAULT_PROMPT_NAME = "預設提示詞"/);
@@ -381,6 +382,9 @@ assert.match(aiApp, /gemini-3\.8-flash/);
 assert.match(aiApp, /DEFAULT_THINKING_LEVEL \|\| "low"/);
 assert.match(aiApp, /localStorage\.removeItem\("pscure-ai\.detectedModels"\)/);
 assert.match(aiApp, /resolveSavedPickerModel/);
+assert.match(aiApp, /model === "gemini-3\.6-flash"/);
+assert.match(aiApp, /model = "gemini-3\.8-flash"/);
+assert.ok(!aiApp.includes('model === "gemini-3.6-flash" || model === "gemini-3.8-flash"'), "app.js curated fallback should no longer treat gemini-3.6-flash as a dropdown model");
 assert.ok(!aiApp.includes("detectAvailableModels"), "app.js should not keep model detection logic");
 assert.ok(!aiApp.includes("detect-models"), "app.js should not bind the removed detect-models button");
 assert.ok(!aiApp.includes("populateDetectedModels"), "app.js should not inject detected models into the dropdown");
