@@ -297,6 +297,18 @@ assert.match(aiHtml, /low（低：推薦，省費又快）/);
 assert.match(aiHtml, /medium（中：預設深度）/);
 assert.match(aiHtml, /high（高：深度推理）/);
 assert.match(aiHtml, /<option value="low" selected>/);
+assert.match(aiHtml, /id="thinking-controls"/);
+assert.match(aiHtml, /id="temperature-controls"/);
+assert.match(aiHtml, /id="temperature"/);
+assert.match(aiHtml, /id="temp-chips"/);
+assert.ok(
+  /id="thinking-controls"[\s\S]*id="thinking-level"[\s\S]*thinking-hint/.test(aiHtml),
+  "thinking-controls should wrap the Thinking Level select and hint"
+);
+assert.ok(
+  /id="temperature-controls"[\s\S]*id="temperature"[\s\S]*id="temp-chips"/.test(aiHtml),
+  "temperature-controls should wrap the Temperature slider and chips"
+);
 assert.match(aiHtml, /id="detect-models"/);
 assert.ok(!aiHtml.includes("gemini-2.5-flash"), "retired Gemini 2.5 models should not remain in the picker HTML");
 assert.ok(!aiHtml.includes("gemini-2.5-pro"), "retired Gemini 2.5 Pro should not remain in the picker HTML");
@@ -333,6 +345,19 @@ assert.match(aiApp, /DEFAULT_THINKING_LEVEL \|\| "low"/);
 assert.match(aiApp, /thinkingLevel: currentThinkingLevel\(\)/);
 assert.match(aiApp, /buildTestConnectionBody\(model, currentThinkingLevel\(\)\)/);
 assert.ok(!/generationConfig:\s*\{\s*temperature:\s*0/.test(aiApp), "test connection should not hardcode temperature for every model");
+assert.match(aiApp, /function syncGenerationControlsUi\(/);
+assert.match(aiApp, /usesThinkingLevel\(currentModel\(\)\)/);
+assert.match(aiApp, /thinkingControls\.classList\.remove\("hidden"\)/);
+assert.match(aiApp, /thinkingControls\.classList\.add\("hidden"\)/);
+assert.match(aiApp, /temperatureControls\.classList\.add\("hidden"\)/);
+assert.match(aiApp, /temperatureControls\.classList\.remove\("hidden"\)/);
+assert.match(aiApp, /els\.modelSelect\.addEventListener\("change"[\s\S]*syncGenerationControlsUi\(\)/);
+assert.match(aiApp, /els\.customModel\.addEventListener\("input"[\s\S]*syncGenerationControlsUi\(\)/);
+assert.match(aiApp, /syncGenerationControlsUi\(\);/);
+assert.ok(
+  aiApp.indexOf("function boot()") < aiApp.lastIndexOf("syncGenerationControlsUi()"),
+  "syncGenerationControlsUi should run during init"
+);
 
 function loadPromptStoreFromApp(savedStore) {
   const start = aiApp.indexOf("var DEFAULT_PROMPT_NAME");

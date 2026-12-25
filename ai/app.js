@@ -63,7 +63,9 @@
     modelSelect: document.getElementById("model-select"),
     customModel: document.getElementById("custom-model"),
     thinkingLevel: document.getElementById("thinking-level"),
+    thinkingControls: document.getElementById("thinking-controls"),
     temperature: document.getElementById("temperature"),
+    temperatureControls: document.getElementById("temperature-controls"),
     tempValue: document.getElementById("temp-value"),
     tempChips: document.getElementById("temp-chips"),
     testConnection: document.getElementById("test-connection"),
@@ -237,6 +239,19 @@
     return selected;
   }
 
+  function syncGenerationControlsUi() {
+    var Gemini = geminiApi();
+    var useThinking = !!(Gemini && Gemini.usesThinkingLevel && Gemini.usesThinkingLevel(currentModel()));
+    if (els.thinkingControls) {
+      if (useThinking) els.thinkingControls.classList.remove("hidden");
+      else els.thinkingControls.classList.add("hidden");
+    }
+    if (els.temperatureControls) {
+      if (useThinking) els.temperatureControls.classList.add("hidden");
+      else els.temperatureControls.classList.remove("hidden");
+    }
+  }
+
   function knownModelValues() {
     var values = Object.create(null);
     Array.prototype.forEach.call(els.modelSelect.options, function (opt) {
@@ -265,6 +280,7 @@
       els.modelSelect.value = selected;
     }
     els.customModel.classList.toggle("hidden", els.modelSelect.value !== "custom");
+    syncGenerationControlsUi();
   }
 
   function restoreModelSelection(savedModel, savedCustom) {
@@ -288,6 +304,7 @@
     els.customModel.classList.toggle("hidden", els.modelSelect.value !== "custom");
     if (savedModel && model !== savedModel) localStorage.setItem(STORAGE.model, els.modelSelect.value);
     if (savedCustom && custom !== savedCustom) localStorage.setItem(STORAGE.customModel, custom);
+    syncGenerationControlsUi();
   }
 
   function currentTemperature() {
@@ -360,6 +377,7 @@
     els.poolSize.value = localStorage.getItem(STORAGE.poolSize) || "100";
     els.query.value = localStorage.getItem(STORAGE.lastQuery) || "";
     updateTempUi();
+    syncGenerationControlsUi();
   }
 
   function retrieveNow() {
@@ -736,8 +754,12 @@
     els.modelSelect.addEventListener("change", function () {
       els.customModel.classList.toggle("hidden", els.modelSelect.value !== "custom");
       persistSettings();
+      syncGenerationControlsUi();
     });
-    els.customModel.addEventListener("input", persistSettings);
+    els.customModel.addEventListener("input", function () {
+      persistSettings();
+      syncGenerationControlsUi();
+    });
     els.thinkingLevel.addEventListener("change", persistSettings);
     els.temperature.addEventListener("input", function () {
       updateTempUi();
@@ -797,6 +819,7 @@
     renderPresetSelect();
     els.systemPrompt.value = activePreset().text || DEFAULT_PROMPT;
     bindEvents();
+    syncGenerationControlsUi();
     updateStatusPill();
 
     fetch("../data/products.json", { cache: "no-cache" })

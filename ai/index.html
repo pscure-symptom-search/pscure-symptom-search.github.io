@@ -110,25 +110,30 @@
         </div>
         <p class="note model-hint">gemini-3.8-flash 為預設模型，搭配思考等級 low 可省費又快；gemini-3.5-flash-lite 速度快、免費額度高；gemini-3.6-flash 較均衡。若連線出現 404，可按「偵測可用模型」。</p>
 
-        <div class="settings-grid">
-          <label for="thinking-level">思考等級（Thinking Level）</label>
-          <select id="thinking-level">
-            <option value="low" selected>low（低：推薦，省費又快）</option>
-            <option value="medium">medium（中：預設深度）</option>
-            <option value="high">high（高：深度推理）</option>
-          </select>
+        <div id="thinking-controls">
+          <div class="settings-grid">
+            <label for="thinking-level">思考等級（Thinking Level）</label>
+            <select id="thinking-level">
+              <option value="low" selected>low（低：推薦，省費又快）</option>
+              <option value="medium">medium（中：預設深度）</option>
+              <option value="high">high（高：深度推理）</option>
+            </select>
+          </div>
+          <p class="note thinking-hint">gemini-3.6-flash 與 gemini-3.8-flash 會依思考等級控制推理深度，且不會送出已棄用的 Temperature。</p>
         </div>
-        <p class="note thinking-hint">gemini-3.6-flash 與 gemini-3.8-flash 會依思考等級控制推理深度，且不會送出已棄用的 Temperature。</p>
 
-        <div class="temp-row">
-          <label for="temperature">Temperature：<span id="temp-value">0.3</span></label>
-          <input id="temperature" type="range" min="0" max="1" step="0.1" value="0.3">
-        </div>
-        <div class="chip-row" id="temp-chips">
-          <button class="chip" type="button" data-temp="0.2">穩定精準 0.2</button>
-          <button class="chip active" type="button" data-temp="0.3">預設 0.3</button>
-          <button class="chip" type="button" data-temp="0.4">均衡 0.4</button>
-          <button class="chip" type="button" data-temp="0.7">彈性 0.7</button>
+        <div id="temperature-controls" class="hidden">
+          <div class="temp-row">
+            <label for="temperature">Temperature：<span id="temp-value">0.3</span></label>
+            <input id="temperature" type="range" min="0" max="1" step="0.1" value="0.3">
+          </div>
+          <div class="chip-row" id="temp-chips">
+            <button class="chip" type="button" data-temp="0.2">穩定精準 0.2</button>
+            <button class="chip active" type="button" data-temp="0.3">預設 0.3</button>
+            <button class="chip" type="button" data-temp="0.4">均衡 0.4</button>
+            <button class="chip" type="button" data-temp="0.7">彈性 0.7</button>
+          </div>
+          <p class="note temperature-hint">gemini-3.5-flash-lite 與其他未使用思考等級的模型會依 Temperature 控制輸出隨機性。</p>
         </div>
 
         <div class="result-tools">
