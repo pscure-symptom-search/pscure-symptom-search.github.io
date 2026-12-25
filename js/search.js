@@ -159,6 +159,172 @@
     return { score: score, reasons: reasons };
   }
 
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function findNormMatches(norm, term) {
+    var hits = [];
+    if (!norm || !term) return hits;
+    var from = 0;
+    while (from <= norm.length - term.length) {
+      var idx = norm.indexOf(term, from);
+      if (idx === -1) break;
+      hits.push({ start: idx, end: idx + term.length, len: term.length });
+      from = idx + 1;
+    }
+    return hits;
+  }
+
+  function mapNormRange(info, start, end) {
+    if (!info.map.length || start < 0 || end <= start || end > info.map.length) return null;
+    return {
+      start: info.map[start],
+      end: info.map[end - 1] + 1
+    };
+  }
+
+  function paintRange(labels, range, kind, emptyOnly) {
+    if (!range) return;
+    for (var i = range.start; i < range.end && i < labels.length; i++) {
+      if (i < 0) continue;
+      if (emptyOnly && labels[i]) continue;
+      labels[i] = kind;
+    }
+  }
+
+  function collectMappedRanges(info, terms) {
+    var ranges = [];
+    for (var t = 0; t < terms.length; t++) {
+      var matches = findNormMatches(info.norm, terms[t]);
+      for (var i = 0; i < matches.length; i++) {
+        var mapped = mapNormRange(info, matches[i].start, matches[i].end);
+        if (!mapped) continue;
+        mapped.len = mapped.end - mapped.start;
+        ranges.push(mapped);
+      }
+    }
+    ranges.sort(function (a, b) {
+      if (b.len !== a.len) return b.len - a.len;
+      return a.start - b.start;
+    });
+    return ranges;
+  }
+
+  function labelMatches(text, expanded) {
+    var info = Zh.normalizeWithMap(text);
+    var labels = new Array(info.origChars.length);
+    for (var i = 0; i < labels.length; i++) labels[i] = null;
+    if (!expanded || !expanded.norm) {
+      return { info: info, labels: labels };
+    }
+
+    var query = expanded.norm;
+    var synonyms = (expanded.terms || []).filter(function (term) {
+      return term && term !== query;
+    });
+    var synRanges = collectMappedRanges(info, synonyms);
+    for (var s = 0; s < synRanges.length; s++) {
+      paintRange(labels, synRanges[s], "syn", true);
+    }
+    var directRanges = collectMappedRanges(info, [query]);
+    for (var d = 0; d < directRanges.length; d++) {
+      paintRange(labels, directRanges[d], "direct", false);
+    }
+    return { info: info, labels: labels };
+  }
+
+  function renderLabeledHtml(info, labels) {
+    var html = "";
+    var i = 0;
+    while (i < info.origChars.length) {
+      var kind = labels[i];
+      var j = i + 1;
+      while (j < info.origChars.length && labels[j] === kind) j += 1;
+      var chunk = escapeHtml(info.origChars.slice(i, j).join(""));
+      if (kind === "direct") html += "<mark>" + chunk + "</mark>";
+      else if (kind === "syn") html += '<mark class="syn">' + chunk + "</mark>";
+      else html += chunk;
+      i = j;
+    }
+    return html;
+  }
+
+  function highlightHtml(text, expanded) {
+    var labeled = labelMatches(String(text == null ? "" : text), expanded);
+    return renderLabeledHtml(labeled.info, labeled.labels);
+  }
+
+  function firstMatchIndex(labels) {
+    for (var i = 0; i < labels.length; i++) {
+      if (labels[i]) return i;
+    }
+    return -1;
+  }
+
+  function lastMatchEnd(labels, from) {
+    var end = from + 1;
+    while (end < labels.length && labels[end]) end += 1;
+    return end;
+  }
+
+  function collapsedWindow(text, expanded) {
+    var labeled = labelMatches(text, expanded);
+    var chars = labeled.info.origChars;
+    var first = firstMatchIndex(labeled.labels);
+    var lateThreshold = 36;
+    var lead = 18;
+    var windowSize = 96;
+    if (first < 0 || first <= lateThreshold) {
+      return { text: text, prefix: false, suffix: false, shifted: false };
+    }
+    var start = Math.max(0, first - lead);
+    var matchEnd = lastMatchEnd(labeled.labels, first);
+    var end = Math.min(chars.length, Math.max(start + windowSize, matchEnd));
+    return {
+      text: chars.slice(start, end).join(""),
+      prefix: start > 0,
+      suffix: end < chars.length,
+      shifted: start > 0
+    };
+  }
+
+  function buildDescView(desc, expanded) {
+    var raw = String(desc == null ? "" : desc).trim();
+    if (!raw) {
+      var empty = "（此商品尚無公開說明）";
+      return {
+        fullHtml: escapeHtml(empty),
+        collapsedHtml: escapeHtml(empty),
+        canExpand: false
+      };
+    }
+    var fullHtml = highlightHtml(raw, expanded);
+    var canExpand = raw.length > 72 || raw.indexOf("\n") !== -1;
+    var collapsedHtml = fullHtml;
+    if (expanded && expanded.norm) {
+      var snip = collapsedWindow(raw, expanded);
+      if (snip.shifted) {
+        var flat = snip.text.replace(/\s+/g, " ").trim();
+        collapsedHtml =
+          (snip.prefix ? "…" : "") +
+          highlightHtml(flat, expanded) +
+          (snip.suffix ? "…" : "");
+        canExpand = true;
+      }
+    }
+    return {
+      fullHtml: fullHtml,
+      collapsedHtml: collapsedHtml,
+      canExpand: canExpand
+    };
+  }
+
   function searchProducts(catalog, query, options) {
     options = options || {};
     var zone = options.zone || "全部";
@@ -201,6 +367,9 @@
     prepareCatalog: prepareCatalog,
     expandQuery: expandQuery,
     scoreProduct: scoreProduct,
-    searchProducts: searchProducts
+    searchProducts: searchProducts,
+    escapeHtml: escapeHtml,
+    highlightHtml: highlightHtml,
+    buildDescView: buildDescView
   };
 });
