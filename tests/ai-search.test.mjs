@@ -393,14 +393,15 @@ const poolOptionValues = [...poolSelectMatch[1].matchAll(/<option value="([^"]+)
 assert.deepEqual(poolOptionValues, ["80", "100", "150"], "pool-size options should be 80, 100, and 150");
 assert.match(poolSelectMatch[1], /<option value="80" selected>80 筆送給 AI 篩選<\/option>/);
 assert.ok(!aiHtml.includes('value="60"'), "retired 60-item pool size should be removed from the dropdown");
-assert.match(aiHtml, /href="app\.css\?v=20261225-14"/, "ai/index.html should cache-bust app.css");
-assert.match(aiHtml, /src="gemini\.js\?v=20261225-14"/, "ai/index.html should cache-bust gemini.js");
-assert.match(aiHtml, /src="app\.js\?v=20261225-14"/, "ai/index.html should cache-bust app.js");
-assert.match(aiHtml, /src="\.\.\/js\/zh\.js\?v=20261225-14"/, "ai/index.html should cache-bust zh.js");
-assert.match(aiHtml, /src="\.\.\/js\/synonyms\.js\?v=20261225-14"/, "ai/index.html should cache-bust synonyms.js");
-assert.match(aiHtml, /src="\.\.\/js\/search\.js\?v=20261225-14"/, "ai/index.html should cache-bust search.js");
-assert.match(aiHtml, /src="retrieve\.js\?v=20261225-14"/, "ai/index.html should cache-bust retrieve.js");
-assert.ok(!aiHtml.includes("20261225-13"), "ai/index.html should bump cache-busters from 20261225-13 to 20261225-14");
+assert.match(aiHtml, /href="app\.css\?v=20261225-15"/, "ai/index.html should cache-bust app.css");
+assert.match(aiHtml, /src="gemini\.js\?v=20261225-15"/, "ai/index.html should cache-bust gemini.js");
+assert.match(aiHtml, /src="app\.js\?v=20261225-15"/, "ai/index.html should cache-bust app.js");
+assert.match(aiHtml, /src="\.\.\/js\/zh\.js\?v=20261225-15"/, "ai/index.html should cache-bust zh.js");
+assert.match(aiHtml, /src="\.\.\/js\/synonyms\.js\?v=20261225-15"/, "ai/index.html should cache-bust synonyms.js");
+assert.match(aiHtml, /src="\.\.\/js\/search\.js\?v=20261225-15"/, "ai/index.html should cache-bust search.js");
+assert.match(aiHtml, /src="retrieve\.js\?v=20261225-15"/, "ai/index.html should cache-bust retrieve.js");
+assert.ok(!aiHtml.includes("20261225-14"), "ai/index.html should bump cache-busters from 20261225-14 to 20261225-15");
+assert.ok(!aiHtml.includes("20261225-13"), "ai/index.html should not keep older cache-busters");
 assert.ok(!aiHtml.includes("20261225-12"), "ai/index.html should not keep older cache-busters");
 assert.ok(!aiHtml.includes("20261225-11"), "ai/index.html should not keep older cache-busters");
 assert.match(aiHtml, /id="photo-tongue"/);
@@ -437,7 +438,7 @@ const expectedClues = [
   "容易疲倦",
   "睡不好易醒",
   "壓力大情緒悶",
-  "固定刺痛／血塊"
+  "固定刺痛點"
 ];
 expectedClues.forEach((clue) => {
   assert.match(
@@ -480,9 +481,10 @@ assert.ok(
   "便祕乾硬 and 夜尿頻多 should sit with the bowel and urinary clue chips"
 );
 assert.ok(
-  /data-clue="壓力大情緒悶"[\s\S]*data-clue="固定刺痛／血塊"/.test(aiHtml),
-  "固定刺痛／血塊 should be the last clue chip"
+  /data-clue="壓力大情緒悶"[\s\S]*data-clue="固定刺痛點"/.test(aiHtml),
+  "固定刺痛點 should be the last clue chip"
 );
+assert.ok(!aiHtml.includes("固定刺痛／血塊"), "固定刺痛／血塊 should be removed from the clue chips");
 
 const aiApp = fs.readFileSync(path.join(root, "ai/app.js"), "utf8");
 assert.match(aiApp, /limit: Number\(els\.poolSize && els\.poolSize\.value\) \|\| 80/);
@@ -714,13 +716,12 @@ assert.equal(clueHelpers.appendClueToQuery("腰痠背痛、有停水感", "有�
 assert.equal(clueHelpers.removeClueFromQuery("腰痠背痛、有停水感", "有停水感"), "腰痠背痛");
 assert.equal(clueHelpers.removeClueFromQuery("有停水感", "有停水感"), "");
 assert.equal(clueHelpers.queryHasClue("腰痠背痛、有停水感", "有停水感"), true);
-assert.equal(clueHelpers.appendClueToQuery("", "固定刺痛／血塊"), "固定刺痛／血塊");
-assert.equal(clueHelpers.appendClueToQuery("腰痠背痛", "固定刺痛／血塊"), "腰痠背痛、固定刺痛／血塊");
-assert.equal(clueHelpers.appendClueToQuery("腰痠背痛、固定刺痛／血塊", "固定刺痛／血塊"), "腰痠背痛、固定刺痛／血塊");
-assert.equal(clueHelpers.removeClueFromQuery("腰痠背痛、固定刺痛／血塊", "固定刺痛／血塊"), "腰痠背痛");
-assert.equal(clueHelpers.removeClueFromQuery("固定刺痛／血塊", "固定刺痛／血塊"), "");
-assert.equal(clueHelpers.queryHasClue("腰痠背痛、固定刺痛／血塊", "固定刺痛／血塊"), true);
-assert.equal(clueHelpers.queryHasClue("腰痠背痛、固定刺痛／血塊", "固定刺痛/血塊"), false, "half-width slash must not match the 固定刺痛／血塊 clue");
+assert.equal(clueHelpers.appendClueToQuery("", "固定刺痛點"), "固定刺痛點");
+assert.equal(clueHelpers.appendClueToQuery("腰痠背痛", "固定刺痛點"), "腰痠背痛、固定刺痛點");
+assert.equal(clueHelpers.appendClueToQuery("腰痠背痛、固定刺痛點", "固定刺痛點"), "腰痠背痛、固定刺痛點");
+assert.equal(clueHelpers.removeClueFromQuery("腰痠背痛、固定刺痛點", "固定刺痛點"), "腰痠背痛");
+assert.equal(clueHelpers.removeClueFromQuery("固定刺痛點", "固定刺痛點"), "");
+assert.equal(clueHelpers.queryHasClue("腰痠背痛、固定刺痛點", "固定刺痛點"), true);
 assert.match(aiApp, /開啟商品頁/);
 assert.match(aiApp, /class="link-btn"/);
 assert.match(aiApp, /target="_blank"/);
