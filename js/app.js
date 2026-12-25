@@ -5,7 +5,8 @@
     zone: "全部",
     query: "",
     shown: PAGE_SIZE,
-    results: []
+    results: [],
+    expanded: null
   };
 
   var els = {
@@ -88,25 +89,37 @@
     });
   }
 
+  function productById(id) {
+    var products = (state.catalog && state.catalog.products) || [];
+    for (var i = 0; i < products.length; i++) {
+      if (String(products[i].id) === String(id)) return products[i];
+    }
+    return null;
+  }
+
   function cardHtml(item) {
     var p = item.product;
-    var rawDesc = (p.desc || "").trim();
-    var desc = rawDesc || "（此商品尚無公開說明）";
-    var canExpand = rawDesc.length > 72 || rawDesc.indexOf("\n") !== -1;
+    var expanded = state.expanded;
+    var titleHtml = expanded && expanded.norm
+      ? window.PscureSearch.highlightHtml(p.title, expanded)
+      : escapeHtml(p.title);
+    var view = window.PscureSearch.buildDescView(p.desc, expanded);
     var zoneClass = p.zone === "百花齊放區" ? "badge zone-b" : "badge";
     return (
       '<article class="card" data-id="' + p.id + '">' +
         '<div class="card-top"><div>' +
           '<div class="pid">編號 ' + p.id + "</div>" +
-          "<h2>" + escapeHtml(p.title) + "</h2>" +
+          "<h2>" + titleHtml + "</h2>" +
           '<div class="badges">' +
             '<span class="' + zoneClass + '">' + escapeHtml(p.zone) + "</span>" +
             (p.category ? '<span class="badge">' + escapeHtml(p.category) + "</span>" : "") +
           "</div>" +
         "</div></div>" +
-        '<p class="desc' + (canExpand ? " collapsed" : "") + '">' + escapeHtml(desc) + "</p>" +
+        '<p class="desc' + (view.canExpand ? " collapsed" : "") + '">' +
+          (view.canExpand ? view.collapsedHtml : view.fullHtml) +
+        "</p>" +
         '<div class="card-actions">' +
-          (canExpand ? '<button class="ghost-btn toggle-desc" type="button">展開說明</button>' : "") +
+          (view.canExpand ? '<button class="ghost-btn toggle-desc" type="button">展開說明</button>' : "") +
           '<button class="copy-btn" type="button" data-copy="' + escapeHtml(p.id + " " + p.title) + '">複製編號與品名</button>' +
           '<a class="link-btn" href="' + escapeHtml(p.url) + '" target="_blank" rel="noopener noreferrer">開啟商品頁</a>' +
         "</div>" +
@@ -120,6 +133,7 @@
     var browsing = !query;
     var outcome = window.PscureSearch.searchProducts(state.catalog, query, { zone: state.zone });
     state.results = outcome.results;
+    state.expanded = outcome.query;
 
     if (browsing && state.zone === "全部") {
       els.status.textContent = "請輸入症狀、穴位、證型或商品編號，或點選常見症狀。";
@@ -182,8 +196,14 @@
     els.results.addEventListener("click", function (ev) {
       var toggle = ev.target.closest(".toggle-desc");
       if (toggle) {
-        var desc = toggle.closest(".card").querySelector(".desc");
+        var card = toggle.closest(".card");
+        var desc = card.querySelector(".desc");
         var collapsed = desc.classList.toggle("collapsed");
+        var product = productById(card.getAttribute("data-id"));
+        if (product) {
+          var view = window.PscureSearch.buildDescView(product.desc, state.expanded);
+          desc.innerHTML = collapsed ? view.collapsedHtml : view.fullHtml;
+        }
         toggle.textContent = collapsed ? "展開說明" : "收合說明";
         return;
       }

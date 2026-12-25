@@ -34,6 +34,20 @@
     return out;
   }
 
+  var STRIP_RE = /[\s\u00a0，,。．\.、；;：:！!？?（）()【】\[\]「」『』《》<>\"'“”‘’·•‧～~\-_/\\\\|]/;
+
+  function transformChar(ch) {
+    var half = toHalfWidth(ch);
+    var chars = Array.from(half);
+    var out = "";
+    for (var i = 0; i < chars.length; i++) {
+      var mapped = MAP[chars[i]] || chars[i];
+      mapped = VARIANTS[mapped] || mapped;
+      out += mapped;
+    }
+    return out.toLowerCase();
+  }
+
   function normalize(str) {
     return toTraditional(str)
       .toLowerCase()
@@ -41,5 +55,31 @@
       .replace(/[，,。．\.、；;：:！!？?（）()【】\[\]「」『』《》<>\"'“”‘’·•‧～~\-_/\\\\|]+/g, "");
   }
 
-  return { toTraditional: toTraditional, normalize: normalize, toHalfWidth: toHalfWidth };
+  function normalizeWithMap(str) {
+    var original = String(str == null ? "" : str);
+    var origChars = Array.from(original);
+    var normChars = [];
+    var map = [];
+    for (var i = 0; i < origChars.length; i++) {
+      var parts = Array.from(transformChar(origChars[i]));
+      for (var j = 0; j < parts.length; j++) {
+        if (STRIP_RE.test(parts[j])) continue;
+        normChars.push(parts[j]);
+        map.push(i);
+      }
+    }
+    return {
+      original: original,
+      origChars: origChars,
+      norm: normChars.join(""),
+      map: map
+    };
+  }
+
+  return {
+    toTraditional: toTraditional,
+    normalize: normalize,
+    toHalfWidth: toHalfWidth,
+    normalizeWithMap: normalizeWithMap
+  };
 });

@@ -230,6 +230,20 @@ h1 {
   overflow: hidden;
 }
 
+mark {
+  background: #ffe08a;
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+mark.syn {
+  background: #f6e3d6;
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
 .card-actions {
   display: flex;
   flex-wrap: wrap;
