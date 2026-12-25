@@ -148,6 +148,7 @@
   }
 
   function renderPresetSelect() {
+    if (!els.presetSelect) return;
     els.presetSelect.innerHTML = state.promptStore.presets.map(function (preset) {
       return '<option value="' + escapeHtml(preset.id) + '"' +
         (preset.id === state.promptStore.activeId ? " selected" : "") + ">" +
@@ -176,11 +177,12 @@
   }
 
   function showToast(message) {
+    if (!els.toast) return;
     els.toast.textContent = message;
     els.toast.classList.add("show");
     clearTimeout(showToast._t);
     showToast._t = setTimeout(function () {
-      els.toast.classList.remove("show");
+      if (els.toast) els.toast.classList.remove("show");
     }, 1800);
   }
 
@@ -212,23 +214,26 @@
   }
 
   function defaultModel() {
-    return geminiApi().DEFAULT_MODEL || "gemini-3.5-flash-lite";
+    var Gemini = geminiApi() || {};
+    return Gemini.DEFAULT_MODEL || "gemini-3.5-flash-lite";
   }
 
   function defaultThinkingLevel() {
-    return geminiApi().DEFAULT_THINKING_LEVEL || "low";
+    var Gemini = geminiApi() || {};
+    return Gemini.DEFAULT_THINKING_LEVEL || "low";
   }
 
   function currentThinkingLevel() {
-    var Gemini = geminiApi();
+    var Gemini = geminiApi() || {};
     if (Gemini.normalizeThinkingLevel) return Gemini.normalizeThinkingLevel(els.thinkingLevel && els.thinkingLevel.value);
     var value = String((els.thinkingLevel && els.thinkingLevel.value) || "").trim().toLowerCase();
     return value === "medium" || value === "high" ? value : defaultThinkingLevel();
   }
 
   function currentModel() {
+    if (!els.modelSelect) return defaultModel();
     var selected = els.modelSelect.value;
-    if (selected === "custom") return (els.customModel.value || "").trim();
+    if (selected === "custom") return ((els.customModel && els.customModel.value) || "").trim();
     return selected;
   }
 
@@ -242,12 +247,16 @@
   }
 
   function restoreModelSelection(savedModel, savedCustom) {
-    var Gemini = geminiApi();
+    var Gemini = geminiApi() || {};
     var model = Gemini.resolveSavedPickerModel
       ? Gemini.resolveSavedPickerModel(savedModel || defaultModel())
-      : (Gemini.migrateSavedModel(savedModel || defaultModel()) || defaultModel());
-    var custom = Gemini.migrateSavedModel(savedCustom || "");
-    els.customModel.value = custom;
+      : ((Gemini.migrateSavedModel && Gemini.migrateSavedModel(savedModel || defaultModel())) || defaultModel());
+    var custom = Gemini.migrateSavedModel ? Gemini.migrateSavedModel(savedCustom || "") : (savedCustom || "");
+    if (els.customModel) els.customModel.value = custom;
+    if (!els.modelSelect) {
+      syncGenerationControlsUi();
+      return;
+    }
     if (model === "custom") {
       els.modelSelect.value = "custom";
     } else if (Gemini.isCuratedModel ? Gemini.isCuratedModel(model) : (model === "gemini-3.5-flash-lite" || model === "gemini-3.6-flash" || model === "gemini-3.8-flash")) {
@@ -256,14 +265,15 @@
       model = defaultModel();
       els.modelSelect.value = model;
     }
-    els.customModel.classList.toggle("hidden", els.modelSelect.value !== "custom");
+    if (els.customModel) els.customModel.classList.toggle("hidden", els.modelSelect.value !== "custom");
     if (savedModel && els.modelSelect.value !== savedModel) localStorage.setItem(STORAGE.model, els.modelSelect.value);
     if (savedCustom && custom !== savedCustom) localStorage.setItem(STORAGE.customModel, custom);
     syncGenerationControlsUi();
   }
 
   function updateStatusPill() {
-    var keyReady = !!(els.apiKey.value || "").trim();
+    if (!els.pill) return;
+    var keyReady = !!(els.apiKey && (els.apiKey.value || "").trim());
     var count = state.catalog ? state.catalog.count : 0;
     els.pill.classList.toggle("ready", keyReady && !!state.catalog);
     els.pill.classList.toggle("missing", !keyReady);
@@ -273,48 +283,63 @@
 
   function setBusy(busy) {
     state.busy = busy;
-    els.runAi.disabled = busy;
-    els.runLocal.disabled = busy;
-    els.testConnection.disabled = busy;
+    if (els.runAi) els.runAi.disabled = busy;
+    if (els.runLocal) els.runLocal.disabled = busy;
+    if (els.testConnection) els.testConnection.disabled = busy;
   }
 
   function currentOptions() {
     return {
-      excludeBaihua: !!els.excludeBaihua.checked,
-      includeSpine: !!els.includeSpine.checked,
-      includePoju: !!els.includePoju.checked,
-      limit: Number(els.poolSize.value) || 100
+      excludeBaihua: !!(els.excludeBaihua && els.excludeBaihua.checked),
+      includeSpine: !!(els.includeSpine && els.includeSpine.checked),
+      includePoju: !!(els.includePoju && els.includePoju.checked),
+      limit: Number(els.poolSize && els.poolSize.value) || 100
     };
   }
 
   function persistSettings() {
-    localStorage.setItem(STORAGE.apiKey, els.apiKey.value || "");
-    localStorage.setItem(STORAGE.model, geminiApi().migrateSavedModel(els.modelSelect.value) || defaultModel());
-    localStorage.setItem(STORAGE.customModel, geminiApi().migrateSavedModel(els.customModel.value || ""));
+    if (els.apiKey) localStorage.setItem(STORAGE.apiKey, els.apiKey.value || "");
+    if (els.modelSelect) {
+      var Gemini = geminiApi() || {};
+      localStorage.setItem(
+        STORAGE.model,
+        (Gemini.migrateSavedModel && Gemini.migrateSavedModel(els.modelSelect.value)) || defaultModel()
+      );
+    }
+    if (els.customModel) {
+      var gemini = geminiApi() || {};
+      localStorage.setItem(
+        STORAGE.customModel,
+        (gemini.migrateSavedModel && gemini.migrateSavedModel(els.customModel.value || "")) || (els.customModel.value || "")
+      );
+    }
     localStorage.setItem(STORAGE.thinkingLevel, currentThinkingLevel());
-    localStorage.setItem(STORAGE.excludeBaihua, els.excludeBaihua.checked ? "1" : "0");
-    localStorage.setItem(STORAGE.includeSpine, els.includeSpine.checked ? "1" : "0");
-    localStorage.setItem(STORAGE.includePoju, els.includePoju.checked ? "1" : "0");
-    localStorage.setItem(STORAGE.poolSize, els.poolSize.value);
-    localStorage.setItem(STORAGE.lastQuery, els.query.value || "");
+    if (els.excludeBaihua) localStorage.setItem(STORAGE.excludeBaihua, els.excludeBaihua.checked ? "1" : "0");
+    if (els.includeSpine) localStorage.setItem(STORAGE.includeSpine, els.includeSpine.checked ? "1" : "0");
+    if (els.includePoju) localStorage.setItem(STORAGE.includePoju, els.includePoju.checked ? "1" : "0");
+    if (els.poolSize) localStorage.setItem(STORAGE.poolSize, els.poolSize.value);
+    if (els.query) localStorage.setItem(STORAGE.lastQuery, els.query.value || "");
   }
 
   function restoreSettings() {
     localStorage.removeItem("pscure-ai.detectedModels");
-    els.apiKey.value = localStorage.getItem(STORAGE.apiKey) || "";
+    if (els.apiKey) els.apiKey.value = localStorage.getItem(STORAGE.apiKey) || "";
     restoreModelSelection(localStorage.getItem(STORAGE.model), localStorage.getItem(STORAGE.customModel));
     var thinking = localStorage.getItem(STORAGE.thinkingLevel);
-    els.thinkingLevel.value = geminiApi().normalizeThinkingLevel
-      ? geminiApi().normalizeThinkingLevel(thinking || defaultThinkingLevel())
-      : (thinking || defaultThinkingLevel());
+    if (els.thinkingLevel) {
+      var Gemini = geminiApi() || {};
+      els.thinkingLevel.value = Gemini.normalizeThinkingLevel
+        ? Gemini.normalizeThinkingLevel(thinking || defaultThinkingLevel())
+        : (thinking || defaultThinkingLevel());
+    }
     var exclude = localStorage.getItem(STORAGE.excludeBaihua);
-    els.excludeBaihua.checked = exclude == null ? true : exclude === "1";
+    if (els.excludeBaihua) els.excludeBaihua.checked = exclude == null ? true : exclude === "1";
     var includeSpine = localStorage.getItem(STORAGE.includeSpine);
-    els.includeSpine.checked = includeSpine == null ? true : includeSpine === "1";
+    if (els.includeSpine) els.includeSpine.checked = includeSpine == null ? true : includeSpine === "1";
     var includePoju = localStorage.getItem(STORAGE.includePoju);
-    els.includePoju.checked = includePoju == null ? true : includePoju === "1";
-    els.poolSize.value = localStorage.getItem(STORAGE.poolSize) || "100";
-    els.query.value = localStorage.getItem(STORAGE.lastQuery) || "";
+    if (els.includePoju) els.includePoju.checked = includePoju == null ? true : includePoju === "1";
+    if (els.poolSize) els.poolSize.value = localStorage.getItem(STORAGE.poolSize) || "100";
+    if (els.query) els.query.value = localStorage.getItem(STORAGE.lastQuery) || "";
     syncGenerationControlsUi();
   }
 
@@ -414,12 +439,15 @@
 
   function renderResults() {
     var hasRetrieval = !!(state.retrieval && state.retrieval.candidates);
-    els.resultTabs.classList.toggle("hidden", !hasRetrieval);
+    if (els.resultTabs) els.resultTabs.classList.toggle("hidden", !hasRetrieval);
     var showCopy = !!(state.aiResult && state.aiResult.recommendations && state.aiResult.recommendations.length);
-    els.resultTools.classList.toggle("hidden", !showCopy);
-    Array.prototype.forEach.call(els.resultTabs.querySelectorAll(".tab"), function (btn) {
-      btn.classList.toggle("active", btn.getAttribute("data-tab") === state.tab);
-    });
+    if (els.resultTools) els.resultTools.classList.toggle("hidden", !showCopy);
+    if (els.resultTabs) {
+      Array.prototype.forEach.call(els.resultTabs.querySelectorAll(".tab"), function (btn) {
+        btn.classList.toggle("active", btn.getAttribute("data-tab") === state.tab);
+      });
+    }
+    if (!els.results) return;
     if (!hasRetrieval) {
       els.results.innerHTML = "";
       return;
@@ -544,135 +572,167 @@
   }
 
   function bindEvents() {
-    els.clearQuery.addEventListener("click", function () {
-      els.query.value = "";
-      persistSettings();
-      state.retrieval = null;
-      state.aiResult = null;
-      state.tab = "ai";
-      els.statusLine.textContent = "請輸入症狀描述後，先用快速篩選查看候選，或直接請 AI 選品。";
-      renderResults();
-      els.query.focus();
-    });
-    els.query.addEventListener("input", persistSettings);
-    els.excludeBaihua.addEventListener("change", persistSettings);
-    els.includeSpine.addEventListener("change", persistSettings);
-    els.includePoju.addEventListener("change", persistSettings);
-    els.poolSize.addEventListener("change", persistSettings);
-    els.runLocal.addEventListener("click", runLocal);
-    els.runAi.addEventListener("click", runAi);
+    if (els.clearQuery) {
+      els.clearQuery.addEventListener("click", function () {
+        if (els.query) els.query.value = "";
+        persistSettings();
+        state.retrieval = null;
+        state.aiResult = null;
+        state.tab = "ai";
+        if (els.statusLine) els.statusLine.textContent = "請輸入症狀描述後，先用快速篩選查看候選，或直接請 AI 選品。";
+        renderResults();
+        if (els.query) els.query.focus();
+      });
+    }
+    if (els.query) els.query.addEventListener("input", persistSettings);
+    if (els.excludeBaihua) els.excludeBaihua.addEventListener("change", persistSettings);
+    if (els.includeSpine) els.includeSpine.addEventListener("change", persistSettings);
+    if (els.includePoju) els.includePoju.addEventListener("change", persistSettings);
+    if (els.poolSize) els.poolSize.addEventListener("change", persistSettings);
+    if (els.runLocal) els.runLocal.addEventListener("click", runLocal);
+    if (els.runAi) els.runAi.addEventListener("click", runAi);
 
-    els.presetSelect.addEventListener("change", function () {
-      if (state.promptStore.activeId !== "default") {
+    if (els.presetSelect) {
+      els.presetSelect.addEventListener("change", function () {
+        if (state.promptStore.activeId !== "default" && els.systemPrompt) {
+          activePreset().text = els.systemPrompt.value;
+        }
+        state.promptStore.activeId = els.presetSelect.value;
+        persistPrompts();
+        if (els.systemPrompt) els.systemPrompt.value = activePreset().text || DEFAULT_PROMPT;
+      });
+    }
+    if (els.systemPrompt) {
+      els.systemPrompt.addEventListener("input", function () {
+        forkDefaultIfNeeded();
         activePreset().text = els.systemPrompt.value;
-      }
-      state.promptStore.activeId = els.presetSelect.value;
-      persistPrompts();
-      els.systemPrompt.value = activePreset().text || DEFAULT_PROMPT;
-    });
-    els.systemPrompt.addEventListener("input", function () {
-      forkDefaultIfNeeded();
-      activePreset().text = els.systemPrompt.value;
-      persistPrompts();
-    });
-    els.savePreset.addEventListener("click", function () {
-      els.presetNameRow.classList.remove("hidden");
-      els.presetName.value = "";
-      els.presetName.focus();
-    });
-    els.confirmPreset.addEventListener("click", function () {
-      var name = (els.presetName.value || "").trim() || ("範本 " + (state.promptStore.presets.length + 1));
-      var preset = { id: uid(), name: name, text: els.systemPrompt.value || DEFAULT_PROMPT };
-      state.promptStore.presets.push(preset);
-      state.promptStore.activeId = preset.id;
-      persistPrompts();
-      renderPresetSelect();
-      els.presetNameRow.classList.add("hidden");
-      showToast("已另存範本：" + name);
-    });
-    els.deletePreset.addEventListener("click", function () {
-      if (state.promptStore.presets.length <= 1) {
-        activePreset().text = DEFAULT_PROMPT;
-        activePreset().name = DEFAULT_PROMPT_NAME;
-        els.systemPrompt.value = DEFAULT_PROMPT;
+        persistPrompts();
+      });
+    }
+    if (els.savePreset) {
+      els.savePreset.addEventListener("click", function () {
+        if (els.presetNameRow) els.presetNameRow.classList.remove("hidden");
+        if (els.presetName) {
+          els.presetName.value = "";
+          els.presetName.focus();
+        }
+      });
+    }
+    if (els.confirmPreset) {
+      els.confirmPreset.addEventListener("click", function () {
+        var name = ((els.presetName && els.presetName.value) || "").trim() || ("範本 " + (state.promptStore.presets.length + 1));
+        var preset = { id: uid(), name: name, text: (els.systemPrompt && els.systemPrompt.value) || DEFAULT_PROMPT };
+        state.promptStore.presets.push(preset);
+        state.promptStore.activeId = preset.id;
+        persistPrompts();
+        renderPresetSelect();
+        if (els.presetNameRow) els.presetNameRow.classList.add("hidden");
+        showToast("已另存範本：" + name);
+      });
+    }
+    if (els.deletePreset) {
+      els.deletePreset.addEventListener("click", function () {
+        if (state.promptStore.presets.length <= 1) {
+          activePreset().text = DEFAULT_PROMPT;
+          activePreset().name = DEFAULT_PROMPT_NAME;
+          if (els.systemPrompt) els.systemPrompt.value = DEFAULT_PROMPT;
+          persistPrompts();
+          renderPresetSelect();
+          showToast("已重設為預設提示詞");
+          return;
+        }
+        var current = state.promptStore.activeId;
+        state.promptStore.presets = state.promptStore.presets.filter(function (item) { return item.id !== current; });
+        state.promptStore.activeId = state.promptStore.presets[0].id;
+        persistPrompts();
+        renderPresetSelect();
+        if (els.systemPrompt) els.systemPrompt.value = activePreset().text;
+        showToast("已刪除範本");
+      });
+    }
+    if (els.resetPrompt) {
+      els.resetPrompt.addEventListener("click", function () {
+        state.promptStore.activeId = "default";
+        var preset = activePreset();
+        preset.text = DEFAULT_PROMPT;
+        preset.name = DEFAULT_PROMPT_NAME;
+        if (els.systemPrompt) els.systemPrompt.value = DEFAULT_PROMPT;
         persistPrompts();
         renderPresetSelect();
         showToast("已重設為預設提示詞");
-        return;
-      }
-      var current = state.promptStore.activeId;
-      state.promptStore.presets = state.promptStore.presets.filter(function (item) { return item.id !== current; });
-      state.promptStore.activeId = state.promptStore.presets[0].id;
-      persistPrompts();
-      renderPresetSelect();
-      els.systemPrompt.value = activePreset().text;
-      showToast("已刪除範本");
-    });
-    els.resetPrompt.addEventListener("click", function () {
-      state.promptStore.activeId = "default";
-      var preset = activePreset();
-      preset.text = DEFAULT_PROMPT;
-      preset.name = DEFAULT_PROMPT_NAME;
-      els.systemPrompt.value = DEFAULT_PROMPT;
-      persistPrompts();
-      renderPresetSelect();
-      showToast("已重設為預設提示詞");
-    });
-
-    els.toggleKey.addEventListener("click", function () {
-      var hidden = els.apiKey.type === "password";
-      els.apiKey.type = hidden ? "text" : "password";
-      els.toggleKey.textContent = hidden ? "隱藏" : "顯示";
-    });
-    els.apiKey.addEventListener("input", function () {
-      persistSettings();
-      updateStatusPill();
-    });
-    els.modelSelect.addEventListener("change", function () {
-      els.customModel.classList.toggle("hidden", els.modelSelect.value !== "custom");
-      persistSettings();
-      syncGenerationControlsUi();
-    });
-    els.customModel.addEventListener("input", function () {
-      persistSettings();
-      syncGenerationControlsUi();
-    });
-    els.thinkingLevel.addEventListener("change", persistSettings);
-    els.testConnection.addEventListener("click", testConnection);
-
-    els.resultTabs.addEventListener("click", function (ev) {
-      var btn = ev.target.closest("[data-tab]");
-      if (!btn) return;
-      state.tab = btn.getAttribute("data-tab");
-      renderResults();
-    });
-    els.copyAll.addEventListener("click", function () {
-      var names = ((state.aiResult && state.aiResult.recommendations) || []).map(function (rec) { return rec.name; });
-      if (!names.length) return;
-      copyText(names.join("\n")).then(function () {
-        showToast("已複製全部推薦品名");
-      }).catch(function () {
-        showToast("複製失敗，請長按文字手動複製");
       });
-    });
-    els.results.addEventListener("click", function (ev) {
-      var toggle = ev.target.closest(".toggle-desc");
-      if (toggle) {
-        var card = toggle.closest(".card");
-        var desc = card.querySelector(".desc");
-        var collapsed = desc.classList.toggle("collapsed");
-        toggle.textContent = collapsed ? "展開說明" : "收合說明";
-        return;
-      }
-      var copyBtn = ev.target.closest(".copy-btn");
-      if (copyBtn) {
-        copyText(copyBtn.getAttribute("data-copy")).then(function () {
-          showToast("已複製：" + copyBtn.getAttribute("data-copy"));
+    }
+
+    if (els.toggleKey) {
+      els.toggleKey.addEventListener("click", function () {
+        if (!els.apiKey) return;
+        var hidden = els.apiKey.type === "password";
+        els.apiKey.type = hidden ? "text" : "password";
+        els.toggleKey.textContent = hidden ? "隱藏" : "顯示";
+      });
+    }
+    if (els.apiKey) {
+      els.apiKey.addEventListener("input", function () {
+        persistSettings();
+        updateStatusPill();
+      });
+    }
+    if (els.modelSelect) {
+      els.modelSelect.addEventListener("change", function () {
+        if (els.customModel) els.customModel.classList.toggle("hidden", els.modelSelect.value !== "custom");
+        persistSettings();
+        syncGenerationControlsUi();
+      });
+    }
+    if (els.customModel) {
+      els.customModel.addEventListener("input", function () {
+        persistSettings();
+        syncGenerationControlsUi();
+      });
+    }
+    if (els.thinkingLevel) els.thinkingLevel.addEventListener("change", persistSettings);
+    if (els.testConnection) els.testConnection.addEventListener("click", testConnection);
+
+    if (els.resultTabs) {
+      els.resultTabs.addEventListener("click", function (ev) {
+        var btn = ev.target.closest("[data-tab]");
+        if (!btn) return;
+        state.tab = btn.getAttribute("data-tab");
+        renderResults();
+      });
+    }
+    if (els.copyAll) {
+      els.copyAll.addEventListener("click", function () {
+        var names = ((state.aiResult && state.aiResult.recommendations) || []).map(function (rec) { return rec.name; });
+        if (!names.length) return;
+        copyText(names.join("\n")).then(function () {
+          showToast("已複製全部推薦品名");
         }).catch(function () {
           showToast("複製失敗，請長按文字手動複製");
         });
-      }
-    });
+      });
+    }
+    if (els.results) {
+      els.results.addEventListener("click", function (ev) {
+        var toggle = ev.target.closest(".toggle-desc");
+        if (toggle) {
+          var card = toggle.closest(".card");
+          var desc = card && card.querySelector(".desc");
+          if (!desc) return;
+          var collapsed = desc.classList.toggle("collapsed");
+          toggle.textContent = collapsed ? "展開說明" : "收合說明";
+          return;
+        }
+        var copyBtn = ev.target.closest(".copy-btn");
+        if (copyBtn) {
+          copyText(copyBtn.getAttribute("data-copy")).then(function () {
+            showToast("已複製：" + copyBtn.getAttribute("data-copy"));
+          }).catch(function () {
+            showToast("複製失敗，請長按文字手動複製");
+          });
+        }
+      });
+    }
   }
 
   function boot() {
@@ -680,7 +740,7 @@
     persistPrompts();
     restoreSettings();
     renderPresetSelect();
-    els.systemPrompt.value = activePreset().text || DEFAULT_PROMPT;
+    if (els.systemPrompt) els.systemPrompt.value = activePreset().text || DEFAULT_PROMPT;
     bindEvents();
     syncGenerationControlsUi();
     updateStatusPill();
@@ -691,13 +751,20 @@
         return res.json();
       })
       .then(function (payload) {
+        if (!window.PscureSearch || !window.PscureSearch.prepareCatalog) {
+          throw new Error("搜尋模組尚未載入完成");
+        }
         state.catalog = window.PscureSearch.prepareCatalog(payload);
-        els.footerUpdated.textContent = "資料更新時間：" + (payload.updatedAt || "未知") + "（台北時間）";
+        if (els.footerUpdated) {
+          els.footerUpdated.textContent = "資料更新時間：" + (payload.updatedAt || "未知") + "（台北時間）";
+        }
         updateStatusPill();
       })
       .catch(function (err) {
-        els.pill.textContent = "商品資料載入失敗";
-        els.results.innerHTML = '<div class="error">無法載入 ../data/products.json，請稍後再試。<br>' + escapeHtml(err.message) + "</div>";
+        if (els.pill) els.pill.textContent = "商品資料載入失敗";
+        if (els.results) {
+          els.results.innerHTML = '<div class="error">無法載入 ../data/products.json，請稍後再試。<br>' + escapeHtml(err.message) + "</div>";
+        }
       });
   }
 

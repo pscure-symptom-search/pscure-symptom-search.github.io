@@ -345,6 +345,13 @@ assert.match(aiHtml, /自動納入脊骨／筋骨正位候選/);
 assert.match(aiHtml, /id="include-poju"/);
 assert.match(aiHtml, /自動納入破局陣法候選/);
 assert.match(aiHtml, /id="exclude-baihua"/);
+assert.match(aiHtml, /href="app\.css\?v=[^"]+"/, "ai/index.html should cache-bust app.css");
+assert.match(aiHtml, /src="gemini\.js\?v=[^"]+"/, "ai/index.html should cache-bust gemini.js");
+assert.match(aiHtml, /src="app\.js\?v=[^"]+"/, "ai/index.html should cache-bust app.js");
+assert.match(aiHtml, /src="\.\.\/js\/zh\.js\?v=[^"]+"/, "ai/index.html should cache-bust zh.js");
+assert.match(aiHtml, /src="\.\.\/js\/synonyms\.js\?v=[^"]+"/, "ai/index.html should cache-bust synonyms.js");
+assert.match(aiHtml, /src="\.\.\/js\/search\.js\?v=[^"]+"/, "ai/index.html should cache-bust search.js");
+assert.match(aiHtml, /src="retrieve\.js\?v=[^"]+"/, "ai/index.html should cache-bust retrieve.js");
 
 const aiApp = fs.readFileSync(path.join(root, "ai/app.js"), "utf8");
 assert.match(aiApp, /var DEFAULT_PROMPT_NAME = "預設提示詞"/);
