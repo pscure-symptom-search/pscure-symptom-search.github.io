@@ -27,15 +27,73 @@
     required: ["summary", "recommendations"]
   };
 
-  function endpointUrl(model, apiKey) {
+  var DEFAULT_MODEL = "gemini-3.5-flash-lite";
+  var BLOCKED_MODEL_TOKENS = ["embedding", "imagen", "veo", "tts", "audio", "live", "image", "transcribe"];
+
+  function endpointUrl(model) {
     return "https://generativelanguage.googleapis.com/v1beta/models/" +
       encodeURIComponent(model) +
-      ":generateContent?key=" +
-      encodeURIComponent(apiKey);
+      ":generateContent";
+  }
+
+  function modelsListUrl() {
+    return "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100";
+  }
+
+  function apiHeaders(apiKey, extra) {
+    var headers = { "x-goog-api-key": String(apiKey || "") };
+    extra = extra || {};
+    Object.keys(extra).forEach(function (key) {
+      headers[key] = extra[key];
+    });
+    return headers;
+  }
+
+  function migrateSavedModel(name) {
+    var value = String(name == null ? "" : name).trim();
+    if (value === "gemini-2.5-flash" || value === "gemini-2.0-flash") return DEFAULT_MODEL;
+    if (value === "gemini-2.5-pro") return "gemini-3.8-flash";
+    return value;
+  }
+
+  function stripModelPrefix(name) {
+    return String(name || "").replace(/^models\//, "");
+  }
+
+  function isBlockedModelId(id) {
+    var lower = String(id || "").toLowerCase();
+    for (var i = 0; i < BLOCKED_MODEL_TOKENS.length; i++) {
+      if (lower.indexOf(BLOCKED_MODEL_TOKENS[i]) !== -1) return true;
+    }
+    return false;
+  }
+
+  function filterGenerateContentModels(payload) {
+    var models = (payload && payload.models) || [];
+    var out = [];
+    var seen = Object.create(null);
+    for (var i = 0; i < models.length; i++) {
+      var model = models[i] || {};
+      var methods = model.supportedGenerationMethods || [];
+      if (methods.indexOf("generateContent") === -1) continue;
+      var id = stripModelPrefix(model.name);
+      if (!id || seen[id] || isBlockedModelId(id)) continue;
+      seen[id] = true;
+      out.push(id);
+    }
+    out.sort();
+    return out;
   }
 
   function buildGenerateBody(options) {
     options = options || {};
+    var generationConfig = {
+      responseMimeType: "application/json",
+      responseSchema: RESPONSE_SCHEMA
+    };
+    if (typeof options.temperature === "number" && isFinite(options.temperature)) {
+      generationConfig.temperature = options.temperature;
+    }
     var body = {
       contents: [
         {
@@ -43,11 +101,7 @@
           parts: [{ text: String(options.userText || "") }]
         }
       ],
-      generationConfig: {
-        temperature: typeof options.temperature === "number" ? options.temperature : 0.3,
-        responseMimeType: "application/json",
-        responseSchema: RESPONSE_SCHEMA
-      }
+      generationConfig: generationConfig
     };
     if (options.systemPrompt) {
       body.systemInstruction = {
@@ -246,29 +300,56 @@
     return matched;
   }
 
+  function redactSecrets(text) {
+    return String(text == null ? "" : text)
+      .replace(/([?&]key=)[^&\s]+/gi, "$1[redacted]")
+      .replace(/\bAIza[0-9A-Za-z_\-]{10,}\b/g, "[redacted]")
+      .replace(/\bAQ\.[0-9A-Za-z._\-]{8,}\b/g, "[redacted]")
+      .replace(/x-goog-api-key["']?\s*[:=]\s*["']?[^"',\s]+/gi, "x-goog-api-key:[redacted]");
+  }
+
+  function technicalErrorSuffix(payload, status) {
+    var err = payload && payload.error ? payload.error : payload;
+    var code = status || (err && err.code) || "";
+    var detail = "";
+    if (err && err.message) detail = String(err.message);
+    else if (err && err.status) detail = String(err.status);
+    detail = redactSecrets(detail).replace(/\s+/g, " ").trim();
+    var suffix = code ? ("HTTP " + code) : "";
+    if (detail) suffix = suffix ? (suffix + "：" + detail) : detail;
+    suffix = redactSecrets(suffix);
+    if (!suffix) return "";
+    if (suffix.length > 120) suffix = suffix.slice(0, 117) + "...";
+    return "（" + suffix + "）";
+  }
+
+  function withTechnicalSuffix(friendly, payload, status) {
+    return String(friendly || "") + technicalErrorSuffix(payload, status);
+  }
+
   function explainApiError(payload, status) {
     var err = payload && payload.error ? payload.error : payload;
     var message = "";
     var code = status || (err && err.code) || "";
     var statusText = (err && (err.status || err.message)) || "";
     if (err && err.message) message = String(err.message);
-    var blob = (String(code) + " " + statusText + " " + message).toLowerCase();
+    var blob = redactSecrets(String(code) + " " + statusText + " " + message).toLowerCase();
 
-    if (!navigatorOnline()) return "目前沒有網路連線，請檢查手機網路後再試。";
+    if (!navigatorOnline()) return withTechnicalSuffix("目前沒有網路連線，請檢查手機網路後再試。", payload, status);
     if (/api[_ ]?key|invalid.*key|permission denied|unauthenticated|401|403/.test(blob) && /key|auth|permission|credential/.test(blob)) {
-      return "API Key 無效或沒有權限。請到 Google AI Studio 重新建立金鑰後再貼上。";
+      return withTechnicalSuffix("API Key 無效或沒有權限。請到 Google AI Studio 重新建立金鑰後再貼上。", payload, status);
     }
     if (/quota|resource exhausted|429|rate/.test(blob)) {
-      return "Gemini 額度已用完或請求太頻繁。請稍後再試，或改用其他模型。";
+      return withTechnicalSuffix("Gemini 額度已用完或請求太頻繁。請稍後再試，或改用其他模型。", payload, status);
     }
     if (/not found|404|is not found|not supported/.test(blob)) {
-      return "找不到這個模型名稱。請改選清單中的模型，或確認自訂模型名稱是否正確。";
+      return withTechnicalSuffix("找不到這個模型名稱。請改選清單中的模型，或按「偵測可用模型」查看此金鑰可用的模型。", payload, status);
     }
     if (/schema|mime|invalid argument|400/.test(blob)) {
-      return "模型拒絕了這次請求格式。可改用其他模型，或稍後再試。";
+      return withTechnicalSuffix("模型拒絕了這次請求格式。可改用其他模型，或稍後再試。", payload, status);
     }
-    if (message) return "Gemini 連線失敗：" + message;
-    if (status) return "Gemini 連線失敗（HTTP " + status + "）。";
+    if (message) return withTechnicalSuffix("Gemini 連線失敗：" + redactSecrets(message), payload, status);
+    if (status) return withTechnicalSuffix("Gemini 連線失敗。", payload, status);
     return "Gemini 連線失敗，請稍後再試。";
   }
 
@@ -310,8 +391,13 @@
   }
 
   return {
+    DEFAULT_MODEL: DEFAULT_MODEL,
     RESPONSE_SCHEMA: RESPONSE_SCHEMA,
     endpointUrl: endpointUrl,
+    modelsListUrl: modelsListUrl,
+    apiHeaders: apiHeaders,
+    migrateSavedModel: migrateSavedModel,
+    filterGenerateContentModels: filterGenerateContentModels,
     buildGenerateBody: buildGenerateBody,
     extractTextFromApiResponse: extractTextFromApiResponse,
     stripJsonFences: stripJsonFences,
