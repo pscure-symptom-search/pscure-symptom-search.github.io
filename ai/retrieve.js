@@ -145,7 +145,9 @@
       score: extra.score || 0,
       reasons: extra.reasons || [],
       nameHit: !!extra.nameHit,
-      keywords: extra.keywords || []
+      keywords: extra.keywords || [],
+      matchReason: extra.matchReason || "",
+      injected: !!extra.injected
     };
   }
 
@@ -188,9 +190,227 @@
     return hits;
   }
 
+  var SPINE_INJECT_LIMIT = 8;
+  var POJU_INJECT_LIMIT = 8;
+  var SPINE_MATCH_REASON = "自動納入：脊骨正位";
+  var POJU_MATCH_REASON = "自動納入：破局陣法";
+  var SPINE_TITLE_RE = /脊骨|脊椎|整脊|正骨|筋骨|頸椎|胸椎|腰椎|骨盆|骶骨|薦骨|荐骨|椎間盤|骨架|調正|正位|脊柱|骶髂|薦髂|腰骶|尾椎/;
+  var SPINE_EXCLUDE_RE = /調正全口牙齒|正骨水|骨盆底肌|骨盆腔炎|慢性骨盆腔炎/;
+  var POJU_TITLE_RE = /破局|陣法|局陣/;
+  var POJU_GENERAL_RE = /大補元氣|大補元神|大補元精|上熱下寒/;
+  var CERVICAL_QUERY_RE = /頭|頸|失眠|睡|眼|目|耳|鼻|喉|咽|暈|肩頸|落枕|視力|耳鳴|偏頭/;
+  var THORACIC_QUERY_RE = /心|肺|胃|肝|膽|脾|胸|背|咳|喘|脹|消化|腹|嘔|吐酸|逆流/;
+  var LUMBAR_QUERY_RE = /腎|腰|尿|頻尿|婦|經痛|月經|骨盆|腿|腳|足|下肢|坐骨|骶|薦|尾椎|髖/;
+  var ORGAN_HINTS = [
+    { query: /胃|脹|消化|脾|腹|腸|嘔|逆流|納呆/, title: /胃|消化|脾|腸|腹|脹|納呆|胃潰瘍|十二指腸|胃炎|便秘/ },
+    { query: /頭痛|失眠|睡|暈|偏頭/, title: /頭痛|失眠|睡眠|偏頭|頭暈|眩暈/ },
+    { query: /眼|目|視/, title: /眼|目|視|乾眼|近視/ },
+    { query: /耳|鼻|喉|咽|鼻塞/, title: /耳|鼻|喉|咽|鼻竇|鼻炎/ },
+    { query: /咳|喘|肺/, title: /咳|喘|肺|氣管/ },
+    { query: /心|胸悶/, title: /心|胸/ },
+    { query: /肝|膽/, title: /肝|膽/ },
+    { query: /腰|腎|尿|頻尿/, title: /腰|腎|尿|頻尿|膀胱/ },
+    { query: /經痛|月經|婦/, title: /經|月經|婦|宮/ }
+  ];
+
+  function isHuatuo(product) {
+    return productName(product).indexOf("華佗") !== -1;
+  }
+
+  function baseTitle(product) {
+    return productName(product).replace(/\s*華佗\s*$/, "").replace(/\(\d{8}\)/g, "").trim();
+  }
+
+  function isSpineAlignProduct(product) {
+    var title = productName(product);
+    if (!title || SPINE_EXCLUDE_RE.test(title)) return false;
+    return SPINE_TITLE_RE.test(title);
+  }
+
+  function isPojuProduct(product) {
+    var title = productName(product);
+    var category = product.category || "";
+    return POJU_TITLE_RE.test(title) || category.indexOf("破局陣法") !== -1;
+  }
+
+  function querySegments(norm) {
+    var text = String(norm || "");
+    var segs = [];
+    if (CERVICAL_QUERY_RE.test(text)) segs.push("cervical");
+    if (THORACIC_QUERY_RE.test(text)) segs.push("thoracic");
+    if (LUMBAR_QUERY_RE.test(text)) segs.push("lumbar");
+    if (!segs.length) segs.push("general");
+    return segs;
+  }
+
+  function spineSegment(product) {
+    var text = productName(product) + " " + (product.category || "");
+    if (/全身|整條脊椎|整脊/.test(text)) return "general";
+    if (/頸|頭|肩頸|落枕/.test(text)) return "cervical";
+    if (/胸|膏肓/.test(text)) return "thoracic";
+    if (/腰|骨盆|骶|薦|尾椎|坐骨/.test(text)) return "lumbar";
+    if (/肩|肘|腕|手|膝|踝|足|髖|五十肩/.test(text)) return "limb";
+    return "general";
+  }
+
+  function expandedTerms(extracted) {
+    var terms = [];
+    var seen = Object.create(null);
+    function add(term) {
+      var value = Zh.normalize(term);
+      if (!value || seen[value]) return;
+      seen[value] = true;
+      terms.push(value);
+    }
+    ((extracted && extracted.keywords) || []).forEach(function (kw) { add(kw.term || kw); });
+    if (extracted && extracted.raw && Search.expandQuery) {
+      (Search.expandQuery(extracted.raw).terms || []).forEach(add);
+    }
+    if (extracted && extracted.norm) add(extracted.norm);
+    return terms;
+  }
+
+  function organHintScore(product, extracted) {
+    var query = String((extracted && extracted.norm) || "");
+    var title = productName(product);
+    var score = 0;
+    for (var i = 0; i < ORGAN_HINTS.length; i++) {
+      if (ORGAN_HINTS[i].query.test(query) && ORGAN_HINTS[i].title.test(title)) score += 110;
+    }
+    return score;
+  }
+
+  function keywordOverlap(product, extracted) {
+    var title = Zh.normalize(productName(product));
+    var desc = product._desc || Zh.normalize(product.desc || "");
+    var score = 0;
+    var terms = expandedTerms(extracted);
+    for (var i = 0; i < terms.length; i++) {
+      var term = terms[i];
+      if (!term || term.length < 2) continue;
+      if (title.indexOf(term) !== -1) score += term.length >= 3 ? 90 : 70;
+      else if (desc.indexOf(term) !== -1) score += 16;
+    }
+    return score;
+  }
+
+  function preferGeneralVersion(products) {
+    var byBase = Object.create(null);
+    for (var i = 0; i < products.length; i++) {
+      var product = products[i];
+      var key = Zh.normalize(baseTitle(product)) || String(product.id);
+      var current = byBase[key];
+      if (!current) {
+        byBase[key] = product;
+        continue;
+      }
+      if (isHuatuo(current) && !isHuatuo(product)) byBase[key] = product;
+      else if (isHuatuo(current) === isHuatuo(product) && product.id > current.id) byBase[key] = product;
+    }
+    return Object.keys(byBase).map(function (key) { return byBase[key]; });
+  }
+
+  function collectCatalogMatches(catalog, excludeBaihua, predicate) {
+    var products = (catalog && catalog.products) || [];
+    var matched = [];
+    for (var i = 0; i < products.length; i++) {
+      var product = products[i];
+      if (!zoneAllowed(product, excludeBaihua)) continue;
+      if (predicate(product)) matched.push(product);
+    }
+    return preferGeneralVersion(matched);
+  }
+
+  function scoreSpineProduct(product, extracted, segments) {
+    var score = keywordOverlap(product, extracted);
+    var segment = spineSegment(product);
+    var title = productName(product);
+    if (segments.indexOf(segment) !== -1) score += 140;
+    if (segment === "general") score += 80;
+    if (segment === "limb" && segments.indexOf("limb") === -1 && score < 70) score -= 140;
+    if (segment !== "general" && segment !== "limb" && segments.indexOf(segment) === -1 && score < 70) score -= 50;
+    if (/側彎|青少年|空洞|骨齡/.test(title) && keywordOverlap(product, extracted) === 0) score -= 90;
+    if (/調正|整脊|正骨|正位|活化整條脊椎/.test(title)) score += 36;
+    if ((product.category || "").indexOf("筋骨") !== -1) score += 12;
+    if (product.zone === "屏山校正區") score += 20;
+    if (!isHuatuo(product)) score += 24;
+    score += Math.min(20, Math.floor(Number(product.id) / 800));
+    return score;
+  }
+
+  function scorePojuProduct(product, extracted) {
+    var score = keywordOverlap(product, extracted) + organHintScore(product, extracted);
+    var title = productName(product);
+    if (POJU_GENERAL_RE.test(title)) score += 36;
+    if (/通用/.test(title) && score >= 70) score += 12;
+    if ((product.category || "").indexOf("破局陣法") !== -1) score += 16;
+    if (product.zone === "屏山校正區") score += 20;
+    if (!isHuatuo(product)) score += 12;
+    score += Math.min(24, Math.floor(Number(product.id) / 600));
+    return score;
+  }
+
+  function pickInjected(products, pickedIds, limit, scorer, minScore) {
+    var ranked = products.filter(function (product) {
+      return !pickedIds[String(product.id)];
+    }).map(function (product) {
+      return { product: product, score: scorer(product) };
+    }).filter(function (row) {
+      return minScore == null || row.score >= minScore;
+    });
+    ranked.sort(function (a, b) {
+      if (b.score !== a.score) return b.score - a.score;
+      return b.product.id - a.product.id;
+    });
+    return ranked.slice(0, limit);
+  }
+
+  function injectThematicCandidates(catalog, extracted, picked, pickedIds, options) {
+    var excludeBaihua = options.excludeBaihua !== false;
+    var includeSpine = options.includeSpine !== false;
+    var includePoju = options.includePoju !== false;
+    var injected = [];
+
+    function append(rows, reason) {
+      for (var i = 0; i < rows.length; i++) {
+        var product = rows[i].product;
+        var id = String(product.id);
+        if (pickedIds[id]) continue;
+        pickedIds[id] = true;
+        var candidate = toCandidate(product, {
+          score: rows[i].score,
+          reasons: ["injected"],
+          matchReason: reason,
+          injected: true
+        });
+        picked.push(candidate);
+        injected.push(candidate);
+      }
+    }
+
+    if (includeSpine) {
+      var segments = querySegments(extracted.norm);
+      var spinePool = collectCatalogMatches(catalog, excludeBaihua, isSpineAlignProduct);
+      append(pickInjected(spinePool, pickedIds, SPINE_INJECT_LIMIT, function (product) {
+        return scoreSpineProduct(product, extracted, segments);
+      }, 80), SPINE_MATCH_REASON);
+    }
+
+    if (includePoju) {
+      var pojuPool = collectCatalogMatches(catalog, excludeBaihua, isPojuProduct);
+      append(pickInjected(pojuPool, pickedIds, POJU_INJECT_LIMIT, function (product) {
+        return scorePojuProduct(product, extracted);
+      }, 90), POJU_MATCH_REASON);
+    }
+
+    return injected;
+  }
+
   function retrieveCandidates(catalog, query, options) {
     options = options || {};
     var excludeBaihua = options.excludeBaihua !== false;
+    var includeSpine = options.includeSpine !== false;
+    var includePoju = options.includePoju !== false;
     var limit = Math.max(1, Number(options.limit) || 100);
     var extracted = extractKeywords(query);
     var zone = excludeBaihua ? "屏山校正區" : "全部";
@@ -311,6 +531,12 @@
     }
     merged.forEach(take);
 
+    var injected = injectThematicCandidates(catalog, extracted, picked, pickedIds, {
+      excludeBaihua: excludeBaihua,
+      includeSpine: includeSpine,
+      includePoju: includePoju
+    });
+
     var candidates = picked;
     var nameOnly = candidates.filter(function (item) { return item.nameHit; });
     var symptomOnly = candidates.filter(function (item) { return !item.nameHit; });
@@ -319,10 +545,13 @@
       query: extracted,
       keywords: extracted.keywords,
       excludeBaihua: excludeBaihua,
+      includeSpine: includeSpine,
+      includePoju: includePoju,
       limit: limit,
       nameMatches: nameMatches.slice(0, limit),
       candidates: candidates,
       symptomCandidates: symptomOnly,
+      injectedCandidates: injected,
       total: merged.length,
       candidateCount: candidates.length,
       nameMatchCount: nameOnly.length
@@ -346,6 +575,8 @@
     retrieveCandidates: retrieveCandidates,
     candidatesForModel: candidatesForModel,
     conciseDesc: conciseDesc,
-    findNameMatches: findNameMatches
+    findNameMatches: findNameMatches,
+    isSpineAlignProduct: isSpineAlignProduct,
+    isPojuProduct: isPojuProduct
   };
 });

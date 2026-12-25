@@ -367,6 +367,8 @@
     lines.push("");
     lines.push("篩選條件：");
     lines.push("- 排除百花齊放區：" + (retrieval.excludeBaihua ? "是" : "否"));
+    lines.push("- 自動納入脊骨／筋骨正位候選：" + (retrieval.includeSpine === false ? "否" : "是"));
+    lines.push("- 自動納入破局陣法候選：" + (retrieval.includePoju === false ? "否" : "是"));
     lines.push("- 候選筆數：" + retrieval.candidates.length);
     lines.push("- 抽出關鍵字：" + (retrieval.keywords || []).map(function (kw) { return kw.term || kw; }).join("、"));
     lines.push("");
@@ -384,6 +386,7 @@
         " | 品名=" + item.name +
         " | 分區=" + item.zone +
         " | 分類/time=" + (item.time || item.category || "") +
+        (item.matchReason ? (" | 納入原因=" + item.matchReason) : "") +
         " | 說明=" + (item.desc || "（無）")
       );
     });
