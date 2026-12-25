@@ -96,6 +96,31 @@
     return generationConfig;
   }
 
+  function contentPartsForPrompt(userPrompt, images) {
+    var prompt = String(userPrompt || "");
+    var attached = [];
+    if (Array.isArray(images)) {
+      for (var i = 0; i < images.length; i++) {
+        var img = images[i];
+        if (img && img.data) attached.push(img);
+      }
+    }
+    if (!attached.length) return [{ text: prompt }];
+    var parts = [];
+    for (var j = 0; j < attached.length; j++) {
+      var item = attached[j];
+      parts.push({ text: "【附圖：" + String(item.label || "") + "】" });
+      parts.push({
+        inlineData: {
+          mimeType: String(item.mimeType || "image/jpeg"),
+          data: String(item.data)
+        }
+      });
+    }
+    parts.push({ text: prompt });
+    return parts;
+  }
+
   function buildGenerateBody(options) {
     options = options || {};
     var generationConfig = {
@@ -103,11 +128,12 @@
       responseSchema: RESPONSE_SCHEMA
     };
     applyGenerationControls(generationConfig, options);
+    var userPrompt = options.userPrompt != null ? options.userPrompt : options.userText;
     var body = {
       contents: [
         {
           role: "user",
-          parts: [{ text: String(options.userText || "") }]
+          parts: contentPartsForPrompt(userPrompt, options.images)
         }
       ],
       generationConfig: generationConfig
@@ -119,6 +145,19 @@
     }
     body.generationConfig.maxOutputTokens = options.maxOutputTokens || DEFAULT_MAX_OUTPUT_TOKENS;
     return body;
+  }
+
+  function askGemini(options) {
+    options = options || {};
+    return buildGenerateBody({
+      model: options.model,
+      systemPrompt: options.systemPrompt,
+      userText: options.userPrompt != null ? options.userPrompt : options.userText,
+      images: options.images,
+      temperature: options.temperature,
+      thinkingLevel: options.thinkingLevel,
+      maxOutputTokens: options.maxOutputTokens
+    });
   }
 
   function buildTestConnectionBody(model, thinkingLevel) {
@@ -425,6 +464,7 @@
     usesThinkingLevel: usesThinkingLevel,
     normalizeThinkingLevel: normalizeThinkingLevel,
     buildGenerateBody: buildGenerateBody,
+    askGemini: askGemini,
     buildTestConnectionBody: buildTestConnectionBody,
     extractTextFromApiResponse: extractTextFromApiResponse,
     stripJsonFences: stripJsonFences,

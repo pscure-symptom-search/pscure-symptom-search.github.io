@@ -283,6 +283,47 @@ const flashLiteDefaultTemp = Gemini.buildGenerateBody({
 });
 assert.equal(flashLiteDefaultTemp.generationConfig.temperature, 1.0);
 
+assert.deepEqual(
+  body.contents[0].parts,
+  [{ text: "使用者內容" }],
+  "text-only generate requests should keep a single text part"
+);
+const imageBody = Gemini.buildGenerateBody({
+  systemPrompt: "系統提示",
+  userText: "使用者內容",
+  images: [
+    { label: "舌象照片", mimeType: "image/jpeg", data: "abc123" },
+    { label: "臉部／氣色照片", mimeType: "image/jpeg", data: "def456" }
+  ]
+});
+assert.deepEqual(imageBody.contents[0].parts, [
+  { text: "【附圖：舌象照片】" },
+  { inlineData: { mimeType: "image/jpeg", data: "abc123" } },
+  { text: "【附圖：臉部／氣色照片】" },
+  { inlineData: { mimeType: "image/jpeg", data: "def456" } },
+  { text: "使用者內容" }
+]);
+const askGeminiBody = Gemini.askGemini({
+  systemPrompt: "系統提示",
+  userPrompt: "使用者內容",
+  images: [{ label: "舌象照片", mimeType: "image/jpeg", data: "abc123" }]
+});
+assert.deepEqual(askGeminiBody.contents[0].parts, [
+  { text: "【附圖：舌象照片】" },
+  { inlineData: { mimeType: "image/jpeg", data: "abc123" } },
+  { text: "使用者內容" }
+]);
+assert.deepEqual(
+  Gemini.askGemini({ userPrompt: "使用者內容" }).contents[0].parts,
+  [{ text: "使用者內容" }],
+  "askGemini should keep text-only parts when images are omitted"
+);
+assert.deepEqual(
+  Gemini.buildGenerateBody({ userText: "使用者內容", images: [] }).contents[0].parts,
+  [{ text: "使用者內容" }],
+  "empty images array should keep the existing text-only parts"
+);
+
 const testBody38 = Gemini.buildTestConnectionBody("gemini-3.8-flash", "low");
 assert.equal("temperature" in testBody38.generationConfig, false, "test connection for gemini-3.8-flash must omit temperature");
 assert.deepEqual(testBody38.generationConfig.thinkingConfig, { thinkingLevel: "low" });
@@ -352,14 +393,28 @@ const poolOptionValues = [...poolSelectMatch[1].matchAll(/<option value="([^"]+)
 assert.deepEqual(poolOptionValues, ["80", "100", "150"], "pool-size options should be 80, 100, and 150");
 assert.match(poolSelectMatch[1], /<option value="80" selected>80 筆送給 AI 篩選<\/option>/);
 assert.ok(!aiHtml.includes('value="60"'), "retired 60-item pool size should be removed from the dropdown");
-assert.match(aiHtml, /href="app\.css\?v=20261225-12"/, "ai/index.html should cache-bust app.css");
-assert.match(aiHtml, /src="gemini\.js\?v=20261225-12"/, "ai/index.html should cache-bust gemini.js");
-assert.match(aiHtml, /src="app\.js\?v=20261225-12"/, "ai/index.html should cache-bust app.js");
-assert.match(aiHtml, /src="\.\.\/js\/zh\.js\?v=20261225-12"/, "ai/index.html should cache-bust zh.js");
-assert.match(aiHtml, /src="\.\.\/js\/synonyms\.js\?v=20261225-12"/, "ai/index.html should cache-bust synonyms.js");
-assert.match(aiHtml, /src="\.\.\/js\/search\.js\?v=20261225-12"/, "ai/index.html should cache-bust search.js");
-assert.match(aiHtml, /src="retrieve\.js\?v=20261225-12"/, "ai/index.html should cache-bust retrieve.js");
-assert.ok(!aiHtml.includes("20261225-11"), "ai/index.html should bump cache-busters from 20261225-11 to 20261225-12");
+assert.match(aiHtml, /href="app\.css\?v=20261225-13"/, "ai/index.html should cache-bust app.css");
+assert.match(aiHtml, /src="gemini\.js\?v=20261225-13"/, "ai/index.html should cache-bust gemini.js");
+assert.match(aiHtml, /src="app\.js\?v=20261225-13"/, "ai/index.html should cache-bust app.js");
+assert.match(aiHtml, /src="\.\.\/js\/zh\.js\?v=20261225-13"/, "ai/index.html should cache-bust zh.js");
+assert.match(aiHtml, /src="\.\.\/js\/synonyms\.js\?v=20261225-13"/, "ai/index.html should cache-bust synonyms.js");
+assert.match(aiHtml, /src="\.\.\/js\/search\.js\?v=20261225-13"/, "ai/index.html should cache-bust search.js");
+assert.match(aiHtml, /src="retrieve\.js\?v=20261225-13"/, "ai/index.html should cache-bust retrieve.js");
+assert.ok(!aiHtml.includes("20261225-12"), "ai/index.html should bump cache-busters from 20261225-12 to 20261225-13");
+assert.ok(!aiHtml.includes("20261225-11"), "ai/index.html should not keep older cache-busters");
+assert.match(aiHtml, /id="photo-tongue"/);
+assert.match(aiHtml, /id="photo-face"/);
+assert.match(aiHtml, /<input type="file" id="photo-tongue" accept="image\/\*">/);
+assert.match(aiHtml, /<input type="file" id="photo-face" accept="image\/\*">/);
+assert.ok(!/capture\s*=/.test(aiHtml), "photo inputs should not force camera capture");
+assert.match(aiHtml, /選填：上傳照片輔助望診（不強制，傳完即丟不儲存）/);
+assert.match(aiHtml, /選擇／拍攝舌象/);
+assert.match(aiHtml, /選擇／拍攝臉部/);
+assert.match(aiHtml, /照片僅供本次 AI 望診分析，送出後立即從記憶體清除，不儲存於瀏覽器或伺服器。/);
+assert.ok(
+  /<\/div>\s*<div class="photo-upload"[\s\S]*id="photo-tongue"[\s\S]*id="photo-face"[\s\S]*<div class="filter-bar">/.test(aiHtml),
+  "optional photo upload should sit directly below the clue chips"
+);
 assert.match(aiHtml, /點選補充體感（幫助 AI 區分寒熱虛實）：/);
 assert.match(aiHtml, /class="clue-bar"/);
 [
@@ -563,6 +618,34 @@ assert.match(aiCss, /\.clue-bar\s*\{[\s\S]*flex-wrap:\s*wrap/);
 assert.match(aiCss, /\.clue-chip\s*\{[\s\S]*min-height:\s*34px/);
 assert.match(aiCss, /\.clue-chip\s*\{[\s\S]*font-size:\s*13px/);
 assert.match(aiCss, /\.clue-chip\.is-active\s*\{[\s\S]*background:\s*#2b4470/);
+assert.match(aiCss, /\.photo-slots\s*\{[\s\S]*grid-template-columns:\s*1fr 1fr/);
+assert.match(aiApp, /var ephemeralPhotos = \{ tongue: null, face: null \}/);
+assert.match(aiApp, /PHOTO_MAX_DIMENSION = 1024/);
+assert.match(aiApp, /PHOTO_JPEG_QUALITY = 0\.8/);
+assert.match(aiApp, /image\/jpeg/);
+assert.match(aiApp, /function compressImageFile\(/);
+assert.match(aiApp, /function clearEphemeralPhotos\(/);
+assert.match(aiApp, /function snapshotEphemeralPhotos\(/);
+assert.match(aiApp, /function runAiSearch\(/);
+assert.match(aiApp, /images: images/);
+assert.match(aiApp, /pagehide/);
+assert.match(aiApp, /beforeunload/);
+assert.ok(!aiApp.includes("sessionStorage"), "photo data must not be written to sessionStorage");
+assert.ok(!/indexedDB/i.test(aiApp), "photo data must not be written to IndexedDB");
+assert.ok(!/localStorage\.setItem\([^)]*photo/i.test(aiApp), "photo data must not be written to localStorage");
+assert.ok(!/STORAGE\.[A-Za-z]*[Pp]hoto/.test(aiApp), "STORAGE keys must not include photo data");
+
+const runAiSearchStart = aiApp.indexOf("function runAiSearch()");
+const runAiSearchEnd = aiApp.indexOf("function runAi()");
+assert.ok(runAiSearchStart >= 0 && runAiSearchEnd > runAiSearchStart, "runAiSearch should remain in ai/app.js");
+const runAiSearchSrc = aiApp.slice(runAiSearchStart, runAiSearchEnd);
+assert.match(runAiSearchSrc, /snapshotEphemeralPhotos\(\)/);
+assert.match(runAiSearchSrc, /\.finally\(function \(\) \{\s*clearEphemeralPhotos\(\);/);
+assert.match(aiApp, /function retrieveNow\(\) \{[\s\S]*if \(!query\)/);
+assert.ok(
+  runAiSearchSrc.indexOf("retrieveNow()") < runAiSearchSrc.indexOf("snapshotEphemeralPhotos()"),
+  "AI search should still require non-empty query text before calling Gemini"
+);
 assert.match(aiApp, /function appendClueToQuery\(/);
 assert.match(aiApp, /function removeClueFromQuery\(/);
 assert.match(aiApp, /function syncClueChips\(/);

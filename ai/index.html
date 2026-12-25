@@ -12,7 +12,7 @@
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="app.css?v=20261225-12">
+  <link rel="stylesheet" href="app.css?v=20261225-13">
 </head>
 <body>
   <div class="app">
@@ -50,6 +50,37 @@
         <button type="button" class="clue-chip" data-clue="容易疲倦" aria-pressed="false">容易疲倦</button>
         <button type="button" class="clue-chip" data-clue="睡不好易醒" aria-pressed="false">睡不好易醒</button>
         <button type="button" class="clue-chip" data-clue="壓力大情緒悶" aria-pressed="false">壓力大情緒悶</button>
+      </div>
+
+      <div class="photo-upload" id="photo-upload">
+        <p class="photo-upload-heading">選填：上傳照片輔助望診（不強制，傳完即丟不儲存）</p>
+        <div class="photo-slots">
+          <div class="photo-slot" data-slot="tongue">
+            <p class="photo-slot-title">舌象照片</p>
+            <label class="photo-pick" for="photo-tongue">
+              <span class="photo-empty" id="photo-empty-tongue">選擇／拍攝舌象</span>
+              <span class="photo-filled hidden" id="photo-filled-tongue">
+                <img id="photo-preview-tongue" alt="舌象照片預覽">
+                <span class="photo-meta" id="photo-meta-tongue"></span>
+              </span>
+            </label>
+            <input type="file" id="photo-tongue" accept="image/*">
+            <button class="photo-remove hidden" id="photo-remove-tongue" type="button" aria-label="移除舌象照片">×</button>
+          </div>
+          <div class="photo-slot" data-slot="face">
+            <p class="photo-slot-title">臉部／氣色照片</p>
+            <label class="photo-pick" for="photo-face">
+              <span class="photo-empty" id="photo-empty-face">選擇／拍攝臉部</span>
+              <span class="photo-filled hidden" id="photo-filled-face">
+                <img id="photo-preview-face" alt="臉部／氣色照片預覽">
+                <span class="photo-meta" id="photo-meta-face"></span>
+              </span>
+            </label>
+            <input type="file" id="photo-face" accept="image/*">
+            <button class="photo-remove hidden" id="photo-remove-face" type="button" aria-label="移除臉部照片">×</button>
+          </div>
+        </div>
+        <p class="photo-privacy">照片僅供本次 AI 望診分析，送出後立即從記憶體清除，不儲存於瀏覽器或伺服器。</p>
       </div>
 
       <div class="filter-bar">
@@ -163,11 +194,11 @@
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="../js/zh.js?v=20261225-12"></script>
-  <script src="../js/synonyms.js?v=20261225-12"></script>
-  <script src="../js/search.js?v=20261225-12"></script>
-  <script src="retrieve.js?v=20261225-12"></script>
-  <script src="gemini.js?v=20261225-12"></script>
-  <script src="app.js?v=20261225-12"></script>
+  <script src="../js/zh.js?v=20261225-13"></script>
+  <script src="../js/synonyms.js?v=20261225-13"></script>
+  <script src="../js/search.js?v=20261225-13"></script>
+  <script src="retrieve.js?v=20261225-13"></script>
+  <script src="gemini.js?v=20261225-13"></script>
+  <script src="app.js?v=20261225-13"></script>
 </body>
 </html>
