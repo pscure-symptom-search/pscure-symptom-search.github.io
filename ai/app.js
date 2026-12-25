@@ -5,6 +5,7 @@
     customModel: "pscure-ai.customModel",
     detectedModels: "pscure-ai.detectedModels",
     temperature: "pscure-ai.temperature",
+    thinkingLevel: "pscure-ai.thinkingLevel",
     excludeBaihua: "pscure-ai.excludeBaihua",
     includeSpine: "pscure-ai.includeSpine",
     includePoju: "pscure-ai.includePoju",
@@ -61,6 +62,7 @@
     toggleKey: document.getElementById("toggle-key"),
     modelSelect: document.getElementById("model-select"),
     customModel: document.getElementById("custom-model"),
+    thinkingLevel: document.getElementById("thinking-level"),
     temperature: document.getElementById("temperature"),
     tempValue: document.getElementById("temp-value"),
     tempChips: document.getElementById("temp-chips"),
@@ -215,7 +217,18 @@
   }
 
   function defaultModel() {
-    return geminiApi().DEFAULT_MODEL || "gemini-3.5-flash-lite";
+    return geminiApi().DEFAULT_MODEL || "gemini-3.8-flash";
+  }
+
+  function defaultThinkingLevel() {
+    return geminiApi().DEFAULT_THINKING_LEVEL || "low";
+  }
+
+  function currentThinkingLevel() {
+    var Gemini = geminiApi();
+    if (Gemini.normalizeThinkingLevel) return Gemini.normalizeThinkingLevel(els.thinkingLevel && els.thinkingLevel.value);
+    var value = String((els.thinkingLevel && els.thinkingLevel.value) || "").trim().toLowerCase();
+    return value === "medium" || value === "high" ? value : defaultThinkingLevel();
   }
 
   function currentModel() {
@@ -279,7 +292,7 @@
 
   function currentTemperature() {
     var value = Number(els.temperature.value);
-    return isFinite(value) ? value : 0.3;
+    return isFinite(value) ? value : 1.0;
   }
 
   function updateTempUi() {
@@ -321,6 +334,7 @@
     localStorage.setItem(STORAGE.model, geminiApi().migrateSavedModel(els.modelSelect.value) || defaultModel());
     localStorage.setItem(STORAGE.customModel, geminiApi().migrateSavedModel(els.customModel.value || ""));
     localStorage.setItem(STORAGE.temperature, String(currentTemperature()));
+    localStorage.setItem(STORAGE.thinkingLevel, currentThinkingLevel());
     localStorage.setItem(STORAGE.excludeBaihua, els.excludeBaihua.checked ? "1" : "0");
     localStorage.setItem(STORAGE.includeSpine, els.includeSpine.checked ? "1" : "0");
     localStorage.setItem(STORAGE.includePoju, els.includePoju.checked ? "1" : "0");
@@ -333,6 +347,10 @@
     restoreModelSelection(localStorage.getItem(STORAGE.model), localStorage.getItem(STORAGE.customModel));
     var temp = localStorage.getItem(STORAGE.temperature);
     els.temperature.value = temp == null ? "0.3" : temp;
+    var thinking = localStorage.getItem(STORAGE.thinkingLevel);
+    els.thinkingLevel.value = geminiApi().normalizeThinkingLevel
+      ? geminiApi().normalizeThinkingLevel(thinking || defaultThinkingLevel())
+      : (thinking || defaultThinkingLevel());
     var exclude = localStorage.getItem(STORAGE.excludeBaihua);
     els.excludeBaihua.checked = exclude == null ? true : exclude === "1";
     var includeSpine = localStorage.getItem(STORAGE.includeSpine);
@@ -518,9 +536,11 @@
     setBusy(true);
     els.statusLine.textContent = "已完成快速篩選，正在請 Gemini 從 " + retrieval.candidates.length + " 筆候選中選品…";
     var body = window.PscureAiGemini.buildGenerateBody({
+      model: model,
       systemPrompt: els.systemPrompt.value || DEFAULT_PROMPT,
       userText: window.PscureAiGemini.buildUserPrompt(els.query.value, retrieval),
-      temperature: currentTemperature()
+      temperature: currentTemperature(),
+      thinkingLevel: currentThinkingLevel()
     });
 
     geminiFetch(model, apiKey, body).then(function (res) {
@@ -560,10 +580,7 @@
     els.testFeedback.className = "feedback show";
     els.testFeedback.textContent = "正在測試連線…";
     setBusy(true);
-    var body = {
-      contents: [{ role: "user", parts: [{ text: "Reply with the single word OK." }] }],
-      generationConfig: { temperature: 0, maxOutputTokens: 16 }
-    };
+    var body = window.PscureAiGemini.buildTestConnectionBody(model, currentThinkingLevel());
     geminiFetch(model, apiKey, body).then(function (res) {
       if (!res.ok) {
         var message = window.PscureAiGemini.explainApiError(res.payload, res.status);
@@ -721,6 +738,7 @@
       persistSettings();
     });
     els.customModel.addEventListener("input", persistSettings);
+    els.thinkingLevel.addEventListener("change", persistSettings);
     els.temperature.addEventListener("input", function () {
       updateTempUi();
       persistSettings();

@@ -189,12 +189,67 @@ const bodyWithoutTemp = Gemini.buildGenerateBody({
 assert.equal(bodyWithoutTemp.generationConfig.responseMimeType, "application/json");
 assert.equal("temperature" in bodyWithoutTemp.generationConfig, false, "temperature should stay optional");
 
-assert.equal(Gemini.DEFAULT_MODEL, "gemini-3.5-flash-lite");
-assert.equal(Gemini.migrateSavedModel("gemini-2.5-flash"), "gemini-3.5-flash-lite");
-assert.equal(Gemini.migrateSavedModel("gemini-2.0-flash"), "gemini-3.5-flash-lite");
+assert.equal(Gemini.DEFAULT_MODEL, "gemini-3.8-flash");
+assert.equal(Gemini.DEFAULT_THINKING_LEVEL, "low");
+assert.equal(Gemini.migrateSavedModel("gemini-2.5-flash"), "gemini-3.8-flash");
+assert.equal(Gemini.migrateSavedModel("gemini-2.0-flash"), "gemini-3.8-flash");
 assert.equal(Gemini.migrateSavedModel("gemini-2.5-pro"), "gemini-3.8-flash");
 assert.equal(Gemini.migrateSavedModel("gemini-3.6-flash"), "gemini-3.6-flash");
 assert.equal(Gemini.migrateSavedModel(""), "");
+assert.equal(Gemini.usesThinkingLevel("gemini-3.8-flash"), true);
+assert.equal(Gemini.usesThinkingLevel("gemini-3.6-flash"), true);
+assert.equal(Gemini.usesThinkingLevel("gemini-3.5-flash-lite"), false);
+assert.equal(Gemini.normalizeThinkingLevel(""), "low");
+assert.equal(Gemini.normalizeThinkingLevel("HIGH"), "high");
+assert.equal(Gemini.normalizeThinkingLevel("unknown"), "low");
+
+const flash38Body = Gemini.buildGenerateBody({
+  model: "gemini-3.8-flash",
+  systemPrompt: "系統提示",
+  userText: "使用者內容",
+  temperature: 0.3,
+  thinkingLevel: "low"
+});
+assert.equal("temperature" in flash38Body.generationConfig, false, "gemini-3.8-flash must omit deprecated temperature");
+assert.deepEqual(flash38Body.generationConfig.thinkingConfig, { thinkingLevel: "low" });
+
+const flash38DefaultThinking = Gemini.buildGenerateBody({
+  model: "gemini-3.8-flash",
+  systemPrompt: "系統提示",
+  userText: "使用者內容",
+  temperature: 1.0
+});
+assert.equal("temperature" in flash38DefaultThinking.generationConfig, false);
+assert.equal(flash38DefaultThinking.generationConfig.thinkingConfig.thinkingLevel, "low");
+
+const flash36Body = Gemini.buildGenerateBody({
+  model: "gemini-3.6-flash",
+  temperature: 0.4,
+  thinkingLevel: "medium"
+});
+assert.equal("temperature" in flash36Body.generationConfig, false, "gemini-3.6-flash must omit deprecated temperature");
+assert.equal(flash36Body.generationConfig.thinkingConfig.thinkingLevel, "medium");
+
+const flashLiteBody = Gemini.buildGenerateBody({
+  model: "gemini-3.5-flash-lite",
+  temperature: 0.3
+});
+assert.equal(flashLiteBody.generationConfig.temperature, 0.3);
+assert.equal("thinkingConfig" in flashLiteBody.generationConfig, false);
+
+const flashLiteDefaultTemp = Gemini.buildGenerateBody({
+  model: "gemini-3.5-flash-lite"
+});
+assert.equal(flashLiteDefaultTemp.generationConfig.temperature, 1.0);
+
+const testBody38 = Gemini.buildTestConnectionBody("gemini-3.8-flash", "low");
+assert.equal("temperature" in testBody38.generationConfig, false, "test connection for gemini-3.8-flash must omit temperature");
+assert.deepEqual(testBody38.generationConfig.thinkingConfig, { thinkingLevel: "low" });
+assert.equal(testBody38.generationConfig.maxOutputTokens, 16);
+
+const testBodyLite = Gemini.buildTestConnectionBody("gemini-3.5-flash-lite", "low");
+assert.equal(testBodyLite.generationConfig.temperature, 0);
+assert.equal("thinkingConfig" in testBodyLite.generationConfig, false);
 
 const generateUrl = Gemini.endpointUrl("gemini-3.5-flash-lite");
 assert.equal(
@@ -230,11 +285,18 @@ const filteredModels = Gemini.filterGenerateContentModels({
 assert.deepEqual(filteredModels, ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"]);
 
 const aiHtml = fs.readFileSync(path.join(root, "ai/index.html"), "utf8");
-assert.match(aiHtml, /gemini-3\.5-flash-lite（預設・快速免費）/);
+assert.match(aiHtml, /gemini-3\.5-flash-lite（快速免費）/);
 assert.match(aiHtml, /gemini-3\.6-flash（均衡穩定）/);
-assert.match(aiHtml, /gemini-3\.8-flash（深度推理）/);
+assert.match(aiHtml, /gemini-3\.8-flash（預設・省費又快）/);
+assert.match(aiHtml, /<option value="gemini-3\.8-flash" selected>/);
 assert.match(aiHtml, /自訂模型名稱/);
-assert.match(aiHtml, /例如 gemini-3\.5-flash-lite/);
+assert.match(aiHtml, /例如 gemini-3\.8-flash/);
+assert.match(aiHtml, /id="thinking-level"/);
+assert.match(aiHtml, /思考等級（Thinking Level）/);
+assert.match(aiHtml, /low（低：推薦，省費又快）/);
+assert.match(aiHtml, /medium（中：預設深度）/);
+assert.match(aiHtml, /high（高：深度推理）/);
+assert.match(aiHtml, /<option value="low" selected>/);
 assert.match(aiHtml, /id="detect-models"/);
 assert.ok(!aiHtml.includes("gemini-2.5-flash"), "retired Gemini 2.5 models should not remain in the picker HTML");
 assert.ok(!aiHtml.includes("gemini-2.5-pro"), "retired Gemini 2.5 Pro should not remain in the picker HTML");
@@ -265,6 +327,12 @@ assert.ok(!aiApp.includes("先辨外感，外感優先"), "public app.js must no
 assert.ok(!aiApp.includes("PREVIOUS_DEFAULT_PROMPTS"), "public app.js must not keep previous private default prompts");
 assert.match(aiApp, /pscure-ai\.includeSpine/);
 assert.match(aiApp, /pscure-ai\.includePoju/);
+assert.match(aiApp, /pscure-ai\.thinkingLevel/);
+assert.match(aiApp, /gemini-3\.8-flash/);
+assert.match(aiApp, /DEFAULT_THINKING_LEVEL \|\| "low"/);
+assert.match(aiApp, /thinkingLevel: currentThinkingLevel\(\)/);
+assert.match(aiApp, /buildTestConnectionBody\(model, currentThinkingLevel\(\)\)/);
+assert.ok(!/generationConfig:\s*\{\s*temperature:\s*0/.test(aiApp), "test connection should not hardcode temperature for every model");
 
 function loadPromptStoreFromApp(savedStore) {
   const start = aiApp.indexOf("var DEFAULT_PROMPT_NAME");
