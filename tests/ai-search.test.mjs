@@ -3,6 +3,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
+import vm from "node:vm";
 
 const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -244,25 +245,88 @@ assert.match(aiHtml, /自動納入破局陣法候選/);
 assert.match(aiHtml, /id="exclude-baihua"/);
 
 const aiApp = fs.readFileSync(path.join(root, "ai/app.js"), "utf8");
-assert.match(aiApp, /個人臨床思路（預設）/);
-assert.match(aiApp, /先辨外感，外感優先/);
-assert.match(aiApp, /優先考量脊骨與筋骨正位/);
-assert.match(aiApp, /辨別虛實，調理相應經絡與氣脈/);
-assert.match(aiApp, /積極考量「破局陣法」/);
-assert.match(aiApp, /兼顧脾胃與濕氣開路/);
-assert.match(aiApp, /兼顧情志與睡眠層面/);
-assert.match(aiApp, /身心靈整體觀與「＜解冤釋結建議＞」/);
-assert.match(aiApp, /解冤釋結建議/);
-assert.match(aiApp, /慈悲三昧水懺/);
-assert.match(aiApp, /往生資糧/);
-assert.match(aiApp, /摩利支天菩薩火供大法/);
-assert.match(aiApp, /地藏王菩薩火供大法/);
-assert.match(aiApp, /標與本分層、數量精簡與去重/);
+assert.match(aiApp, /var DEFAULT_PROMPT_NAME = "預設提示詞"/);
+assert.match(aiApp, /你是「屏山 AI 選品（個人版）」的選品助理。使用者會提供症狀描述、個案筆記或關鍵字，以及一份從公開商品目錄快速篩選出的候選清單。/);
+assert.match(aiApp, /請嚴格遵守：/);
+assert.match(aiApp, /1\. 先分析使用者的症狀、病程、部位、伴隨表現與可能需求，再從候選清單挑選最適合的商品。/);
+assert.match(aiApp, /2\. 只能從候選清單中挑選，必須使用清單裡的原始 id 與品名；嚴禁發明、改寫、合併或臆造任何商品名稱。/);
+assert.match(aiApp, /3\. 挑選 5 到 10 項；若真正相關的不足 5 項，就少選，不要用無關商品湊數。/);
+assert.match(aiApp, /4\. 依相關性由高到低排序，priority 從 1 開始，數字越小越優先。/);
+assert.match(aiApp, /5\. 若同一主題同時有一般版本與「華佗」版本（品名含「華佗」），除非使用者明確要求華佗、雲端華佗或華佗校正，否則優先選擇非華佗版本。/);
+assert.match(aiApp, /6\. 每項用 1 到 2 句繁體中文說明推薦理由，理由要對準使用者描述，不要空泛套話。/);
+assert.match(aiApp, /7\. summary 用 1 到 3 句繁體中文總結整體判斷與選品思路。/);
+assert.match(aiApp, /8\. 只輸出 JSON 物件，不要 Markdown、不要額外說明。格式為：/);
+assert.match(aiApp, /\{"summary":"\.\.\.","recommendations":\[\{"id":123,"name":"品名","reason":"理由","priority":1\}\]\}/);
+assert.match(aiApp, /9\. 本結果僅供個人查找參考，不能取代專業醫療診斷或治療建議。/);
+assert.ok(!aiApp.includes("解冤釋結"), "public app.js must not contain 解冤釋結");
+assert.ok(!aiApp.includes("慈悲三昧水懺"), "public app.js must not contain 慈悲三昧水懺");
+assert.ok(!aiApp.includes("往生資糧"), "public app.js must not contain 往生資糧");
+assert.ok(!aiApp.includes("先辨外感，外感優先"), "public app.js must not contain 先辨外感，外感優先");
+assert.ok(!aiApp.includes("PREVIOUS_DEFAULT_PROMPTS"), "public app.js must not keep previous private default prompts");
 assert.match(aiApp, /pscure-ai\.includeSpine/);
 assert.match(aiApp, /pscure-ai\.includePoju/);
-assert.match(aiApp, /PREVIOUS_DEFAULT_PROMPTS/);
-assert.match(aiApp, /你是「屏山 AI 選品（個人版）」的選品助理/);
-assert.match(aiApp, /summary 請用 2～4 句簡述本次辨證方向/);
+
+function loadPromptStoreFromApp(savedStore) {
+  const start = aiApp.indexOf("var DEFAULT_PROMPT_NAME");
+  const end = aiApp.indexOf("function forkDefaultIfNeeded");
+  assert.ok(start >= 0 && end > start, "prompt store helpers should remain in ai/app.js");
+  const sandbox = {
+    localStorage: {
+      getItem(key) {
+        return key === "pscure-ai.prompts" && savedStore != null ? JSON.stringify(savedStore) : null;
+      }
+    },
+    document: {
+      getElementById() {
+        return {};
+      }
+    }
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(
+    [
+      'var STORAGE = { prompts: "pscure-ai.prompts" };',
+      "function loadJson(key, fallback) {",
+      "  try {",
+      "    var raw = localStorage.getItem(key);",
+      "    return raw ? JSON.parse(raw) : fallback;",
+      "  } catch (err) {",
+      "    return fallback;",
+      "  }",
+      "}",
+      aiApp.slice(start, end),
+      "this.DEFAULT_PROMPT = DEFAULT_PROMPT;",
+      "this.DEFAULT_PROMPT_NAME = DEFAULT_PROMPT_NAME;",
+      "this.loadPromptStore = loadPromptStore;"
+    ].join("\n"),
+    sandbox
+  );
+  return sandbox;
+}
+
+const missingStore = loadPromptStoreFromApp(null);
+assert.equal(missingStore.loadPromptStore().presets[0].text, missingStore.DEFAULT_PROMPT);
+assert.equal(missingStore.loadPromptStore().presets[0].name, "預設提示詞");
+
+const savedClinicalPrompt = "使用者本機已儲存的私人提示詞，不應被公開預設覆蓋。";
+const savedStore = loadPromptStoreFromApp({
+  activeId: "default",
+  presets: [{ id: "default", name: "我的提示詞", text: savedClinicalPrompt }]
+});
+const loadedSaved = savedStore.loadPromptStore();
+assert.equal(loadedSaved.presets[0].text, savedClinicalPrompt, "non-empty localStorage prompt must be preserved");
+assert.equal(loadedSaved.presets[0].name, "我的提示詞");
+
+const emptySaved = loadPromptStoreFromApp({
+  activeId: "working",
+  presets: [
+    { id: "default", name: "預設提示詞", text: "   " },
+    { id: "working", name: "自訂提示詞", text: "" }
+  ]
+});
+const loadedEmpty = emptySaved.loadPromptStore();
+assert.equal(loadedEmpty.presets[0].text, emptySaved.DEFAULT_PROMPT);
+assert.equal(loadedEmpty.presets[1].text, emptySaved.DEFAULT_PROMPT);
 
 const aiCss = fs.readFileSync(path.join(root, "ai/app.css"), "utf8");
 assert.match(aiCss, /white-space:\s*pre-line/);
