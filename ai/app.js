@@ -44,10 +44,31 @@
     activeRequestKind: null
   };
 
+  var PHOTO_MAX_DIMENSION = 1024;
+  var PHOTO_JPEG_QUALITY = 0.8;
+  var PHOTO_SLOTS = {
+    tongue: { label: "舌象照片", emptyText: "選擇／拍攝舌象" },
+    face: { label: "臉部／氣色照片", emptyText: "選擇／拍攝臉部" }
+  };
+  var ephemeralPhotos = { tongue: null, face: null };
+  var photoEpoch = 0;
+
   var els = {
     pill: document.getElementById("status-pill"),
     query: document.getElementById("query"),
     clueBar: document.getElementById("clue-bar"),
+    photoTongue: document.getElementById("photo-tongue"),
+    photoFace: document.getElementById("photo-face"),
+    photoEmptyTongue: document.getElementById("photo-empty-tongue"),
+    photoEmptyFace: document.getElementById("photo-empty-face"),
+    photoFilledTongue: document.getElementById("photo-filled-tongue"),
+    photoFilledFace: document.getElementById("photo-filled-face"),
+    photoPreviewTongue: document.getElementById("photo-preview-tongue"),
+    photoPreviewFace: document.getElementById("photo-preview-face"),
+    photoMetaTongue: document.getElementById("photo-meta-tongue"),
+    photoMetaFace: document.getElementById("photo-meta-face"),
+    photoRemoveTongue: document.getElementById("photo-remove-tongue"),
+    photoRemoveFace: document.getElementById("photo-remove-face"),
     clearQuery: document.getElementById("clear-query"),
     excludeBaihua: document.getElementById("exclude-baihua"),
     includeSpine: document.getElementById("include-spine"),
@@ -430,6 +451,186 @@
     });
   }
 
+  function photoSlotEls(slot) {
+    if (slot === "tongue") {
+      return {
+        input: els.photoTongue,
+        empty: els.photoEmptyTongue,
+        filled: els.photoFilledTongue,
+        preview: els.photoPreviewTongue,
+        meta: els.photoMetaTongue,
+        remove: els.photoRemoveTongue
+      };
+    }
+    return {
+      input: els.photoFace,
+      empty: els.photoEmptyFace,
+      filled: els.photoFilledFace,
+      preview: els.photoPreviewFace,
+      meta: els.photoMetaFace,
+      remove: els.photoRemoveFace
+    };
+  }
+
+  function formatPhotoSize(photo) {
+    if (!photo) return "";
+    if (photo.sizeKb) return photo.sizeKb + " KB";
+    return photo.fileName || "";
+  }
+
+  function renderPhotoSlot(slot) {
+    var ui = photoSlotEls(slot);
+    var photo = ephemeralPhotos[slot];
+    if (ui.empty) ui.empty.classList.toggle("hidden", !!photo);
+    if (ui.filled) ui.filled.classList.toggle("hidden", !photo);
+    if (ui.remove) ui.remove.classList.toggle("hidden", !photo);
+    if (ui.preview) ui.preview.src = photo && photo.previewUrl ? photo.previewUrl : "";
+    if (ui.meta) ui.meta.textContent = photo ? formatPhotoSize(photo) : "";
+  }
+
+  function clearPhotoSlot(slot) {
+    ephemeralPhotos[slot] = null;
+    var ui = photoSlotEls(slot);
+    if (ui.input) ui.input.value = "";
+    if (ui.preview) ui.preview.src = "";
+    renderPhotoSlot(slot);
+  }
+
+  function clearEphemeralPhotos() {
+    photoEpoch += 1;
+    ephemeralPhotos.tongue = null;
+    ephemeralPhotos.face = null;
+    clearPhotoSlot("tongue");
+    clearPhotoSlot("face");
+  }
+
+  function snapshotEphemeralPhotos() {
+    var images = [];
+    ["tongue", "face"].forEach(function (slot) {
+      var photo = ephemeralPhotos[slot];
+      if (!photo || !photo.data) return;
+      images.push({
+        label: photo.label,
+        mimeType: photo.mimeType || "image/jpeg",
+        data: photo.data
+      });
+    });
+    return images;
+  }
+
+  function isImageFile(file) {
+    if (!file) return false;
+    var type = String(file.type || "").toLowerCase();
+    if (type.indexOf("image/") === 0) return true;
+    var name = String(file.name || "").toLowerCase();
+    return /\.(jpe?g|png|gif|webp|bmp|heic|heif)$/.test(name);
+  }
+
+  function readFileAsDataUrl(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(String(reader.result || "")); };
+      reader.onerror = function () { reject(new Error("無法讀取這張照片")); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function loadImageFromUrl(url) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image();
+      img.onload = function () { resolve(img); };
+      img.onerror = function () { reject(new Error("無法讀取這張照片")); };
+      img.src = url;
+    });
+  }
+
+  function canvasToJpegBlob(canvas) {
+    return new Promise(function (resolve, reject) {
+      if (!canvas.toBlob) {
+        try {
+          var dataUrl = canvas.toDataURL("image/jpeg", PHOTO_JPEG_QUALITY);
+          resolve({ dataUrl: dataUrl, size: Math.round((dataUrl.length - dataUrl.indexOf(",") - 1) * 3 / 4) });
+        } catch (err) {
+          reject(new Error("無法壓縮這張照片"));
+        }
+        return;
+      }
+      canvas.toBlob(function (blob) {
+        if (!blob) {
+          reject(new Error("無法壓縮這張照片"));
+          return;
+        }
+        resolve({ blob: blob, size: blob.size });
+      }, "image/jpeg", PHOTO_JPEG_QUALITY);
+    });
+  }
+
+  function compressImageFile(file) {
+    return readFileAsDataUrl(file).then(function (sourceUrl) {
+      return loadImageFromUrl(sourceUrl);
+    }).then(function (img) {
+      var width = img.naturalWidth || img.width || 0;
+      var height = img.naturalHeight || img.height || 0;
+      if (!width || !height) throw new Error("無法讀取這張照片");
+      var scale = Math.min(1, PHOTO_MAX_DIMENSION / Math.max(width, height));
+      var canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(width * scale));
+      canvas.height = Math.max(1, Math.round(height * scale));
+      var ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("無法壓縮這張照片");
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      return canvasToJpegBlob(canvas);
+    }).then(function (encoded) {
+      if (encoded.dataUrl) {
+        var comma = encoded.dataUrl.indexOf(",");
+        return {
+          mimeType: "image/jpeg",
+          data: comma >= 0 ? encoded.dataUrl.slice(comma + 1) : "",
+          previewUrl: encoded.dataUrl,
+          sizeKb: Math.max(1, Math.round((encoded.size || 0) / 1024))
+        };
+      }
+      return readFileAsDataUrl(encoded.blob).then(function (previewUrl) {
+        var comma = previewUrl.indexOf(",");
+        return {
+          mimeType: "image/jpeg",
+          data: comma >= 0 ? previewUrl.slice(comma + 1) : "",
+          previewUrl: previewUrl,
+          sizeKb: Math.max(1, Math.round((encoded.size || 0) / 1024))
+        };
+      });
+    });
+  }
+
+  function handlePhotoSelection(slot, file) {
+    var input = photoSlotEls(slot).input;
+    if (!file) {
+      clearPhotoSlot(slot);
+      return;
+    }
+    if (!isImageFile(file)) {
+      if (input) input.value = "";
+      showToast("請選擇圖片檔");
+      return;
+    }
+    var epoch = photoEpoch;
+    compressImageFile(file).then(function (compressed) {
+      if (epoch !== photoEpoch) return;
+      ephemeralPhotos[slot] = {
+        label: PHOTO_SLOTS[slot].label,
+        mimeType: "image/jpeg",
+        data: compressed.data,
+        previewUrl: compressed.previewUrl,
+        sizeKb: compressed.sizeKb,
+        fileName: file.name || ""
+      };
+      renderPhotoSlot(slot);
+    }).catch(function () {
+      clearPhotoSlot(slot);
+      showToast("無法讀取這張照片，請改選其他圖片");
+    });
+  }
+
   function persistSettings() {
     if (els.apiKey) localStorage.setItem(STORAGE.apiKey, els.apiKey.value || "");
     if (els.modelSelect) {
@@ -627,7 +828,7 @@
     });
   }
 
-  function runAi() {
+  function runAiSearch() {
     var retrieval = retrieveNow();
     if (!retrieval) return;
     var apiKey = (els.apiKey.value || "").trim();
@@ -651,17 +852,23 @@
       return;
     }
 
+    var images = snapshotEphemeralPhotos();
     setBusy(true);
     if (els.statusLine) {
       els.statusLine.textContent = "已完成快速篩選，正在請 Gemini 從 " + retrieval.candidates.length + " 筆候選中選品…（最多等待 90 秒）";
     }
-    var body = window.PscureAiGemini.buildGenerateBody({
+    var Gemini = window.PscureAiGemini;
+    var userPrompt = Gemini.buildUserPrompt(els.query.value, retrieval);
+    var generateOptions = {
       model: model,
       systemPrompt: els.systemPrompt.value || DEFAULT_PROMPT,
-      userText: window.PscureAiGemini.buildUserPrompt(els.query.value, retrieval),
+      userPrompt: userPrompt,
+      userText: userPrompt,
+      images: images,
       temperature: 1.0,
       thinkingLevel: currentThinkingLevel()
-    });
+    };
+    var body = Gemini.askGemini ? Gemini.askGemini(generateOptions) : Gemini.buildGenerateBody(generateOptions);
 
     var req = beginRequest("ai", AI_TIMEOUT_MS);
     geminiFetch(model, apiKey, body, req.signal).then(function (res) {
@@ -693,7 +900,13 @@
     }).then(function () {
       if (!finishRequest(req)) return;
       setBusy(false);
+    }).finally(function () {
+      clearEphemeralPhotos();
     });
+  }
+
+  function runAi() {
+    return runAiSearch();
   }
 
   function testConnection() {
@@ -781,7 +994,33 @@
     if (els.includePoju) els.includePoju.addEventListener("change", persistSettings);
     if (els.poolSize) els.poolSize.addEventListener("change", persistSettings);
     if (els.runLocal) els.runLocal.addEventListener("click", runLocal);
-    if (els.runAi) els.runAi.addEventListener("click", runAi);
+    if (els.runAi) els.runAi.addEventListener("click", runAiSearch);
+    if (els.photoTongue) {
+      els.photoTongue.addEventListener("change", function () {
+        handlePhotoSelection("tongue", els.photoTongue.files && els.photoTongue.files[0]);
+      });
+    }
+    if (els.photoFace) {
+      els.photoFace.addEventListener("change", function () {
+        handlePhotoSelection("face", els.photoFace.files && els.photoFace.files[0]);
+      });
+    }
+    if (els.photoRemoveTongue) {
+      els.photoRemoveTongue.addEventListener("click", function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        clearPhotoSlot("tongue");
+      });
+    }
+    if (els.photoRemoveFace) {
+      els.photoRemoveFace.addEventListener("click", function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        clearPhotoSlot("face");
+      });
+    }
+    window.addEventListener("pagehide", clearEphemeralPhotos);
+    window.addEventListener("beforeunload", clearEphemeralPhotos);
 
     if (els.presetSelect) {
       els.presetSelect.addEventListener("change", function () {
@@ -935,6 +1174,8 @@
     bindEvents();
     syncGenerationControlsUi();
     updateStatusPill();
+    renderPhotoSlot("tongue");
+    renderPhotoSlot("face");
 
     fetch("../data/products.json", { cache: "no-cache" })
       .then(function (res) {

@@ -164,6 +164,124 @@ textarea { resize: vertical; min-height: 128px; }
   color: #fff;
 }
 
+.photo-upload {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px dashed var(--line);
+  border-radius: 14px;
+  background: #f8fafd;
+}
+
+.photo-upload-heading {
+  margin: 0 0 10px;
+  color: var(--brand-dark);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.photo-slots {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.photo-slot {
+  position: relative;
+  min-width: 0;
+}
+
+.photo-slot-title {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.photo-pick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 92px;
+  padding: 10px 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--brand-dark);
+  text-align: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.photo-empty {
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.photo-filled {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.photo-filled img {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 10px;
+  background: var(--brand-soft);
+}
+
+.photo-meta {
+  max-width: 100%;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.photo-slot input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.photo-remove {
+  position: absolute;
+  top: 22px;
+  right: 6px;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--brand-dark);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.photo-privacy {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .filter-bar {
   display: grid;
   gap: 10px;
@@ -458,6 +576,11 @@ button, .link-btn {
 }
 
 .hidden { display: none !important; }
+
+@media (max-width: 420px) {
+  .photo-pick { min-height: 84px; padding: 8px 6px; }
+  .photo-empty { font-size: 12px; }
+}
 
 @media (min-width: 720px) {
   .app { padding-top: 24px; }
