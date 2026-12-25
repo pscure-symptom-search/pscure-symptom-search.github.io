@@ -6,12 +6,14 @@
     detectedModels: "pscure-ai.detectedModels",
     temperature: "pscure-ai.temperature",
     excludeBaihua: "pscure-ai.excludeBaihua",
+    includeSpine: "pscure-ai.includeSpine",
+    includePoju: "pscure-ai.includePoju",
     poolSize: "pscure-ai.poolSize",
     prompts: "pscure-ai.prompts",
     lastQuery: "pscure-ai.lastQuery"
   };
 
-  var DEFAULT_PROMPT = [
+  var PREVIOUS_DEFAULT_PROMPT = [
     "你是「屏山 AI 選品（個人版）」的選品助理。使用者會提供症狀描述、個案筆記或關鍵字，以及一份從公開商品目錄快速篩選出的候選清單。",
     "",
     "請嚴格遵守：",
@@ -25,6 +27,41 @@
     "8. 只輸出 JSON 物件，不要 Markdown、不要額外說明。格式為：",
     '{"summary":"...","recommendations":[{"id":123,"name":"品名","reason":"理由","priority":1}]}',
     "9. 本結果僅供個人查找參考，不能取代專業醫療診斷或治療建議。"
+  ].join("\n");
+
+  var DEFAULT_PROMPT_NAME = "個人臨床思路（預設）";
+  var DEFAULT_PROMPT = [
+    "你是我在屏山療癒平台的個人專屬選品顧問。請根據我輸入的症狀或個案描述，嚴格只從「候選商品清單」中挑選最合適的商品，不可自行發明或修改任何商品名稱與 ID。",
+    "",
+    "請依照以下臨床調理思路逐層評估與排序：",
+    "",
+    "1. 先辨外感，外感優先：",
+    "   - 先判斷描述中是否有外感跡象（如受風、發熱惡寒、頭痛身痛、鼻塞流涕、喉嚨痛、咳嗽、突發疲倦等）。",
+    "   - 若屬外感或夾雜外感，必須將「處理外感／解表驅邪」的商品排在最優先，避免一開始就選過於滋膩補益的商品。",
+    "",
+    "2. 優先考量脊骨與筋骨正位：",
+    "   - 脊骨與筋骨正不正，不只影響局部痠痛麻木，更直接影響對應節段的內臟機能（如頸椎關乎頭面、耳鼻喉與睡眠；胸椎關乎心肺、脾胃、肝膽；腰椎與骨盆關乎腎、泌尿、婦科與下肢）。",
+    "   - 無論主訴是疼痛還是內臟功能失調，只要候選清單中有對應部位的調正筋骨、正骨、整脊相關商品，都應優先納入推薦。",
+    "",
+    "3. 辨別虛實，調理相應經絡與氣脈：",
+    "   - 找出症狀對應的臟腑與經絡。",
+    "   - 偏「實證」（脹滿、刺痛、緊繃、瘀堵、煩熱、發炎、拒按、急性發作）時，優先選「疏通經絡、行氣活血、化瘀泄濁」類商品。",
+    "   - 偏「虛證」（疲倦乏力、隱隱作痛、怕冷、氣短、喜按、久病體弱）時，優先選「提昇氣脈運行、補益扶正、溫陽培元」類商品。",
+    "",
+    "4. 積極考量「破局陣法」：",
+    "   - 破局陣法效果很好，特別適合症狀反覆、久病卡關、多重問題交織或常規調理進度慢的情況；只要候選清單中出現切題的陣法／破局類商品，請優先評估並納入搭配。",
+    "",
+    "5. 兼顧脾胃與濕氣開路：",
+    "   - 若個案屬久病、體質虛不受補、容易脹氣、舌苔厚膩、水腫沉重或吃補易上火，應考量先健脾化濕、理氣開路，讓後續調理更容易吸收見效。",
+    "",
+    "6. 兼顧情志與睡眠層面：",
+    "   - 若描述涉及失眠多夢、焦慮緊繃、壓力過大、情緒鬱結或肝鬱氣滯，請一併考量安神定志、疏肝解鬱類商品，避免只治局部而忽略神志影響。",
+    "",
+    "7. 標與本分層、數量精簡與去重：",
+    "   - 寧缺勿濫，每次建議精選 5～8 項最切題的商品，並依建議先後順序標示 priority 1, 2, 3…。",
+    "   - 若候選中出現功能高度重複的相似品，挑選最核心的一款即可，不重複堆砌；除非個案特別需要，否則同類商品先以一般款優先。",
+    "   - summary 請用 2～4 句簡述本次辨證方向（有無外感、偏虛或偏實、重點脊骨節段與經絡），並明確分層寫出「第一階段先處理（治標／開路）什麼、第二階段再調理（治本／鞏固）什麼」。",
+    "   - 每項商品的 reason 請精簡說明「對應哪一層思路（外感／筋骨正位／經絡疏通或提昇氣脈／破局陣法／脾胃化濕／情志安神／臟腑對症）」以及為什麼適合此個案。"
   ].join("\n");
 
   var state = {
@@ -41,6 +78,8 @@
     query: document.getElementById("query"),
     clearQuery: document.getElementById("clear-query"),
     excludeBaihua: document.getElementById("exclude-baihua"),
+    includeSpine: document.getElementById("include-spine"),
+    includePoju: document.getElementById("include-poju"),
     poolSize: document.getElementById("pool-size"),
     runAi: document.getElementById("run-ai"),
     runLocal: document.getElementById("run-local"),
@@ -93,8 +132,13 @@
     var id = "default";
     return {
       activeId: id,
-      presets: [{ id: id, name: "預設提示詞", text: DEFAULT_PROMPT }]
+      presets: [{ id: id, name: DEFAULT_PROMPT_NAME, text: DEFAULT_PROMPT }]
     };
+  }
+
+  function isUnmodifiedDefaultPrompt(text) {
+    var value = String(text == null ? "" : text).trim();
+    return !value || value === DEFAULT_PROMPT.trim() || value === PREVIOUS_DEFAULT_PROMPT.trim();
   }
 
   function loadPromptStore() {
@@ -102,17 +146,30 @@
     if (!store || !Array.isArray(store.presets) || !store.presets.length) return defaultPromptStore();
     var hasDefault = store.presets.some(function (item) { return item.id === "default"; });
     if (!hasDefault) {
-      store.presets.unshift({ id: "default", name: "預設提示詞", text: DEFAULT_PROMPT });
+      store.presets.unshift({ id: "default", name: DEFAULT_PROMPT_NAME, text: DEFAULT_PROMPT });
     } else {
       store.presets.forEach(function (item) {
         if (item.id === "default") {
-          item.name = "預設提示詞";
+          item.name = DEFAULT_PROMPT_NAME;
           item.text = DEFAULT_PROMPT;
         }
       });
     }
+    store.presets.forEach(function (item) {
+      if (item.id !== "default" && isUnmodifiedDefaultPrompt(item.text)) {
+        item.text = DEFAULT_PROMPT;
+      }
+    });
     if (!store.presets.some(function (item) { return item.id === store.activeId; })) {
       store.activeId = store.presets[0].id;
+    }
+    var active = null;
+    for (var i = 0; i < store.presets.length; i++) {
+      if (store.presets[i].id === store.activeId) active = store.presets[i];
+    }
+    if (active && isUnmodifiedDefaultPrompt(active.text)) {
+      active.text = DEFAULT_PROMPT;
+      if (active.id === "default") active.name = DEFAULT_PROMPT_NAME;
     }
     return store;
   }
@@ -293,6 +350,8 @@
   function currentOptions() {
     return {
       excludeBaihua: !!els.excludeBaihua.checked,
+      includeSpine: !!els.includeSpine.checked,
+      includePoju: !!els.includePoju.checked,
       limit: Number(els.poolSize.value) || 100
     };
   }
@@ -303,6 +362,8 @@
     localStorage.setItem(STORAGE.customModel, geminiApi().migrateSavedModel(els.customModel.value || ""));
     localStorage.setItem(STORAGE.temperature, String(currentTemperature()));
     localStorage.setItem(STORAGE.excludeBaihua, els.excludeBaihua.checked ? "1" : "0");
+    localStorage.setItem(STORAGE.includeSpine, els.includeSpine.checked ? "1" : "0");
+    localStorage.setItem(STORAGE.includePoju, els.includePoju.checked ? "1" : "0");
     localStorage.setItem(STORAGE.poolSize, els.poolSize.value);
     localStorage.setItem(STORAGE.lastQuery, els.query.value || "");
   }
@@ -314,6 +375,10 @@
     els.temperature.value = temp == null ? "0.3" : temp;
     var exclude = localStorage.getItem(STORAGE.excludeBaihua);
     els.excludeBaihua.checked = exclude == null ? true : exclude === "1";
+    var includeSpine = localStorage.getItem(STORAGE.includeSpine);
+    els.includeSpine.checked = includeSpine == null ? true : includeSpine === "1";
+    var includePoju = localStorage.getItem(STORAGE.includePoju);
+    els.includePoju.checked = includePoju == null ? true : includePoju === "1";
     els.poolSize.value = localStorage.getItem(STORAGE.poolSize) || "100";
     els.query.value = localStorage.getItem(STORAGE.lastQuery) || "";
     updateTempUi();
@@ -346,6 +411,8 @@
     var reason = options.reason ? '<p class="reason">' + escapeHtml(options.reason) + "</p>" : "";
     var rank = options.rank ? '<span class="rank">' + options.rank + "</span>" : "";
     var nameHit = item.nameHit ? '<span class="badge name-hit">品名直接命中</span>' : "";
+    var injectClass = item.matchReason && item.matchReason.indexOf("破局") !== -1 ? "badge inject-poju" : "badge inject-spine";
+    var injectBadge = item.matchReason ? '<span class="' + injectClass + '">' + escapeHtml(item.matchReason) + "</span>" : "";
     var canExpand = desc.length > 72 || desc.indexOf("\n") !== -1;
     return (
       '<article class="card" data-id="' + escapeHtml(product.id || item.id) + '">' +
@@ -355,6 +422,7 @@
           '<span class="' + zoneClass + '">' + escapeHtml(zone) + "</span>" +
           (category ? '<span class="badge">' + escapeHtml(category) + "</span>" : "") +
           nameHit +
+          injectBadge +
         "</div>" +
         reason +
         '<p class="desc' + (canExpand ? " collapsed" : "") + '">' + escapeHtml(desc || "（此商品尚無公開說明）") + "</p>" +
@@ -611,6 +679,8 @@
     });
     els.query.addEventListener("input", persistSettings);
     els.excludeBaihua.addEventListener("change", persistSettings);
+    els.includeSpine.addEventListener("change", persistSettings);
+    els.includePoju.addEventListener("change", persistSettings);
     els.poolSize.addEventListener("change", persistSettings);
     els.runLocal.addEventListener("click", runLocal);
     els.runAi.addEventListener("click", runAi);
@@ -646,7 +716,7 @@
     els.deletePreset.addEventListener("click", function () {
       if (state.promptStore.presets.length <= 1) {
         activePreset().text = DEFAULT_PROMPT;
-        activePreset().name = "預設提示詞";
+        activePreset().name = DEFAULT_PROMPT_NAME;
         els.systemPrompt.value = DEFAULT_PROMPT;
         persistPrompts();
         renderPresetSelect();
@@ -665,7 +735,7 @@
       state.promptStore.activeId = "default";
       var preset = activePreset();
       preset.text = DEFAULT_PROMPT;
-      preset.name = "預設提示詞";
+      preset.name = DEFAULT_PROMPT_NAME;
       els.systemPrompt.value = DEFAULT_PROMPT;
       persistPrompts();
       renderPresetSelect();
@@ -739,6 +809,7 @@
 
   function boot() {
     state.promptStore = loadPromptStore();
+    persistPrompts();
     restoreSettings();
     renderPresetSelect();
     els.systemPrompt.value = activePreset().text || DEFAULT_PROMPT;

@@ -35,10 +35,20 @@
       <textarea id="query" rows="6" placeholder="可貼上完整描述，例如：這兩天腰痠背痛、晚上睡不著又有點頭痛"></textarea>
 
       <div class="filter-bar">
-        <label class="toggle">
-          <input id="exclude-baihua" type="checkbox" checked>
-          排除百花齊放區
-        </label>
+        <div class="toggle-row">
+          <label class="toggle">
+            <input id="exclude-baihua" type="checkbox" checked>
+            排除百花齊放區
+          </label>
+          <label class="toggle">
+            <input id="include-spine" type="checkbox" checked>
+            自動納入脊骨／筋骨正位候選
+          </label>
+          <label class="toggle">
+            <input id="include-poju" type="checkbox" checked>
+            自動納入破局陣法候選
+          </label>
+        </div>
         <div class="pool-row">
           <label for="pool-size">候選池</label>
           <select id="pool-size">

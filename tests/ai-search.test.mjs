@@ -23,7 +23,7 @@ assert.ok(keywordTerms.includes("頭痛"), "long sentence should extract 頭痛"
 
 const retrieval = Retrieve.retrieveCandidates(catalog, paragraph, { excludeBaihua: true, limit: 100 });
 assert.ok(retrieval.candidates.length > 0, "natural-language paragraph should return candidates");
-assert.ok(retrieval.candidates.length <= 100, "candidate pool should respect the selected limit");
+assert.ok(retrieval.candidates.length <= 116, "candidate pool should stay within limit plus thematic injection slots");
 assert.ok(
   retrieval.candidates.every((item) => item.zone !== "百花齊放區"),
   "default excludeBaihua should drop 百花齊放區 products"
@@ -228,6 +228,136 @@ assert.match(aiHtml, /例如 gemini-3\.5-flash-lite/);
 assert.match(aiHtml, /id="detect-models"/);
 assert.ok(!aiHtml.includes("gemini-2.5-flash"), "retired Gemini 2.5 models should not remain in the picker HTML");
 assert.ok(!aiHtml.includes("gemini-2.5-pro"), "retired Gemini 2.5 Pro should not remain in the picker HTML");
+assert.match(aiHtml, /id="include-spine"/);
+assert.match(aiHtml, /自動納入脊骨／筋骨正位候選/);
+assert.match(aiHtml, /id="include-poju"/);
+assert.match(aiHtml, /自動納入破局陣法候選/);
+assert.match(aiHtml, /id="exclude-baihua"/);
+
+const aiApp = fs.readFileSync(path.join(root, "ai/app.js"), "utf8");
+assert.match(aiApp, /個人臨床思路（預設）/);
+assert.match(aiApp, /先辨外感，外感優先/);
+assert.match(aiApp, /優先考量脊骨與筋骨正位/);
+assert.match(aiApp, /辨別虛實，調理相應經絡與氣脈/);
+assert.match(aiApp, /積極考量「破局陣法」/);
+assert.match(aiApp, /兼顧脾胃與濕氣開路/);
+assert.match(aiApp, /兼顧情志與睡眠層面/);
+assert.match(aiApp, /標與本分層、數量精簡與去重/);
+assert.match(aiApp, /pscure-ai\.includeSpine/);
+assert.match(aiApp, /pscure-ai\.includePoju/);
+assert.match(aiApp, /PREVIOUS_DEFAULT_PROMPT/);
+
+function isSpineItem(item) {
+  return /脊骨|脊椎|整脊|正骨|筋骨|頸椎|胸椎|腰椎|骨盆|骶骨|薦骨|椎間盤|調正|活化整條脊椎/.test(item.name || "");
+}
+function isPojuItem(item) {
+  return /破局|陣法|局陣/.test(item.name || "") || String(item.category || "").includes("破局陣法");
+}
+
+const bloatingOn = Retrieve.retrieveCandidates(catalog, "胃脹氣", {
+  excludeBaihua: true,
+  includeSpine: true,
+  includePoju: true,
+  limit: 100
+});
+assert.ok(bloatingOn.candidates.length > 0, "胃脹氣 should return candidates");
+assert.ok(
+  /脹氣|胃/.test(bloatingOn.candidates[0].name),
+  "胃脹氣 symptom matches should stay at the top of the candidate pool"
+);
+assert.ok(
+  bloatingOn.candidates.slice(0, 8).some((item) => /脹氣|消化不良|胃痛/.test(item.name)),
+  "direct 胃脹氣 matches should remain near the top"
+);
+assert.ok(
+  bloatingOn.candidates.some((item) => isSpineItem(item)),
+  "includeSpine should inject spine/bone alignment products from the real catalog"
+);
+assert.ok(
+  bloatingOn.candidates.some((item) => item.matchReason === "自動納入：脊骨正位"),
+  "injected spine items should be tagged for the candidate preview"
+);
+assert.ok(
+  bloatingOn.candidates.some((item) => isPojuItem(item)),
+  "includePoju should keep or inject 破局／陣法 products from the real catalog"
+);
+assert.ok(
+  bloatingOn.candidates.some((item) => item.matchReason === "自動納入：破局陣法") ||
+    bloatingOn.candidates.some((item) => isPojuItem(item)),
+  "破局／陣法 items should be present when includePoju is on"
+);
+assert.ok(
+  bloatingOn.candidates.every((item) => item.zone !== "百花齊放區"),
+  "excludeBaihua should keep injected items out of 百花齊放區"
+);
+assert.ok(
+  bloatingOn.candidates.some((item) => /胸|全身|整條脊椎|整脊|筋骨/.test(item.name) && isSpineItem(item)),
+  "胃脹氣 should prefer thoracic or whole-spine alignment items"
+);
+
+const bloatingOff = Retrieve.retrieveCandidates(catalog, "胃脹氣", {
+  excludeBaihua: true,
+  includeSpine: false,
+  includePoju: false,
+  limit: 100
+});
+assert.ok(
+  bloatingOff.candidates.every((item) => item.matchReason !== "自動納入：脊骨正位"),
+  "includeSpine false should stop injecting spine candidates"
+);
+assert.ok(
+  bloatingOff.candidates.every((item) => item.matchReason !== "自動納入：破局陣法"),
+  "includePoju false should stop injecting 破局陣法 candidates"
+);
+assert.ok(
+  !bloatingOff.candidates.some((item) => item.injected && isSpineItem(item)),
+  "turning includeSpine off should not inject alignment products"
+);
+
+const bloatingNoSpine = Retrieve.retrieveCandidates(catalog, "胃脹氣", {
+  excludeBaihua: true,
+  includeSpine: false,
+  includePoju: true,
+  limit: 100
+});
+assert.ok(
+  bloatingNoSpine.candidates.every((item) => item.matchReason !== "自動納入：脊骨正位"),
+  "includeSpine false should not tag spine injections"
+);
+
+const bloatingNoPoju = Retrieve.retrieveCandidates(catalog, "胃脹氣", {
+  excludeBaihua: true,
+  includeSpine: true,
+  includePoju: false,
+  limit: 100
+});
+assert.ok(
+  bloatingNoPoju.candidates.every((item) => item.matchReason !== "自動納入：破局陣法"),
+  "includePoju false should not tag 破局 injections"
+);
+
+const bloatingBaihua = Retrieve.retrieveCandidates(catalog, "胃脹氣", {
+  excludeBaihua: true,
+  includeSpine: true,
+  includePoju: true,
+  limit: 60
+});
+assert.ok(
+  bloatingBaihua.candidates.every((item) => item.zone !== "百花齊放區"),
+  "excludeBaihua true must never inject 百花齊放區 items"
+);
+assert.ok(
+  (bloatingBaihua.injectedCandidates || []).every((item) => item.zone !== "百花齊放區"),
+  "injected candidate list must respect excludeBaihua"
+);
+
+const promptForModel = Gemini.buildUserPrompt("胃脹氣", bloatingOn);
+assert.match(promptForModel, /自動納入：脊骨正位/);
+assert.match(promptForModel, /候選商品清單/);
+assert.ok(
+  bloatingOn.candidates.some((item) => promptForModel.includes("id=" + item.id) && promptForModel.includes(item.name)),
+  "buildUserPrompt should include injected catalog items for Gemini"
+);
 
 console.log("ai search tests passed");
 console.log("paragraph keywords:", keywordTerms);

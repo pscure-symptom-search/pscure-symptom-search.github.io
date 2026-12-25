@@ -147,12 +147,14 @@ textarea { resize: vertical; min-height: 128px; }
   align-items: center;
   gap: 8px;
   min-height: 44px;
-  padding: 0 12px;
+  max-width: 100%;
+  padding: 8px 12px;
   border-radius: 12px;
   background: var(--brand-soft);
   color: var(--brand-dark);
   font-weight: 700;
   font-size: 14px;
+  line-height: 1.35;
 }
 
 .pool-row label, .temp-row label, .settings-grid label {
@@ -355,6 +357,8 @@ button, .link-btn {
 }
 .badge.zone-b { background: #efe4cf; color: #6a4a16; }
 .badge.name-hit { background: #e7f0ff; color: #1d4f91; }
+.badge.inject-spine { background: #e8f4ea; color: #1f6b3a; }
+.badge.inject-poju { background: #f3e9ff; color: #5b2d91; }
 
 .reason {
   margin: 8px 0 0;
