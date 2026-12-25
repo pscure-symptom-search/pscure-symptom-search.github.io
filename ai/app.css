@@ -558,13 +558,15 @@ button, .link-btn {
 .history-panel > summary {
   list-style: none;
   cursor: pointer;
-  padding: 14px;
+  padding: 14px 52px 14px 14px;
   font-weight: 800;
   color: var(--brand-dark);
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  line-height: 1.4;
+  display: block;
+  position: relative;
+  line-height: 1.45;
+}
+.history-summary-text {
+  display: inline;
 }
 .history-panel > summary::-webkit-details-marker { display: none; }
 .history-panel > summary::after {
@@ -572,7 +574,9 @@ button, .link-btn {
   color: var(--muted);
   font-size: 12px;
   font-weight: 700;
-  flex: 0 0 auto;
+  position: absolute;
+  right: 14px;
+  top: 14px;
 }
 .history-panel[open] > summary::after { content: "收合"; }
 .history-body { padding: 0 14px 14px; }

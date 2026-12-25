@@ -412,6 +412,7 @@ assert.match(aiHtml, /id="clear-history"/);
 assert.match(aiHtml, /id="history-list"/);
 assert.match(aiHtml, /<details class="card history-panel" id="history-panel">/);
 assert.match(aiHtml, /本機查詢紀錄（<span id="history-count">0<\/span> 筆・僅存於此裝置、不含照片）/);
+assert.match(aiHtml, /<span class="history-summary-text">本機查詢紀錄（<span id="history-count">0<\/span> 筆・僅存於此裝置、不含照片）<\/span>/);
 assert.match(aiHtml, /全部匯出 \.txt/);
 assert.match(aiHtml, /清空全部/);
 assert.match(aiHtml, /目前還沒有查詢紀錄；成功完成 AI 選品後會自動保存在這裡（最多 30 筆，不存照片）。/);
@@ -757,6 +758,7 @@ const runLocalEnd = aiApp.indexOf("function geminiFetch(");
 assert.ok(runLocalStart >= 0 && runLocalEnd > runLocalStart, "runLocal should remain in ai/app.js");
 assert.ok(!aiApp.slice(runLocalStart, runLocalEnd).includes("saveSuccessfulAiHistory"), "local-only quick filter should not save history");
 assert.match(aiCss, /\.history-panel\s*\{/);
+assert.match(aiCss, /\.history-panel > summary\s*\{[\s\S]*display:\s*block/);
 assert.match(aiCss, /\.history-query\s*\{[\s\S]*-webkit-line-clamp:\s*2/);
 
 function loadHistoryHelpersFromApp(seed) {
