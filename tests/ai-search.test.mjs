@@ -346,6 +346,9 @@ assert.deepEqual(Gemini.apiHeaders("AQ.example-key"), { "x-goog-api-key": "AQ.ex
 assert.equal(Gemini.apiHeaders("AQ.example-key", { "Content-Type": "application/json" })["x-goog-api-key"], "AQ.example-key");
 
 const aiHtml = fs.readFileSync(path.join(root, "ai/index.html"), "utf8");
+assert.match(aiHtml, /個人版・最佳模型輔助/);
+assert.ok(!aiHtml.includes("Gemini 模型輔助"), "header subtitle should no longer say Gemini 模型輔助");
+assert.ok(!aiHtml.includes("Gemini模型輔助"), "header subtitle should no longer say Gemini模型輔助");
 assert.match(aiHtml, /gemini-3\.5-flash-lite（預設・免費最穩）/);
 assert.ok(!aiHtml.includes("gemini-3.6-flash"), "gemini-3.6-flash should be removed from the /ai/ picker HTML");
 assert.match(aiHtml, /gemini-3\.8-flash（深度推理・免費層較易塞車）/);
@@ -393,14 +396,15 @@ const poolOptionValues = [...poolSelectMatch[1].matchAll(/<option value="([^"]+)
 assert.deepEqual(poolOptionValues, ["80", "100", "150"], "pool-size options should be 80, 100, and 150");
 assert.match(poolSelectMatch[1], /<option value="80" selected>80 筆送給 AI 篩選<\/option>/);
 assert.ok(!aiHtml.includes('value="60"'), "retired 60-item pool size should be removed from the dropdown");
-assert.match(aiHtml, /href="app\.css\?v=20261225-16"/, "ai/index.html should cache-bust app.css");
-assert.match(aiHtml, /src="gemini\.js\?v=20261225-16"/, "ai/index.html should cache-bust gemini.js");
-assert.match(aiHtml, /src="app\.js\?v=20261225-16"/, "ai/index.html should cache-bust app.js");
-assert.match(aiHtml, /src="\.\.\/js\/zh\.js\?v=20261225-16"/, "ai/index.html should cache-bust zh.js");
-assert.match(aiHtml, /src="\.\.\/js\/synonyms\.js\?v=20261225-16"/, "ai/index.html should cache-bust synonyms.js");
-assert.match(aiHtml, /src="\.\.\/js\/search\.js\?v=20261225-16"/, "ai/index.html should cache-bust search.js");
-assert.match(aiHtml, /src="retrieve\.js\?v=20261225-16"/, "ai/index.html should cache-bust retrieve.js");
-assert.ok(!aiHtml.includes("20261225-15"), "ai/index.html should bump cache-busters from 20261225-15 to 20261225-16");
+assert.match(aiHtml, /href="app\.css\?v=20261225-17"/, "ai/index.html should cache-bust app.css");
+assert.match(aiHtml, /src="gemini\.js\?v=20261225-17"/, "ai/index.html should cache-bust gemini.js");
+assert.match(aiHtml, /src="app\.js\?v=20261225-17"/, "ai/index.html should cache-bust app.js");
+assert.match(aiHtml, /src="\.\.\/js\/zh\.js\?v=20261225-17"/, "ai/index.html should cache-bust zh.js");
+assert.match(aiHtml, /src="\.\.\/js\/synonyms\.js\?v=20261225-17"/, "ai/index.html should cache-bust synonyms.js");
+assert.match(aiHtml, /src="\.\.\/js\/search\.js\?v=20261225-17"/, "ai/index.html should cache-bust search.js");
+assert.match(aiHtml, /src="retrieve\.js\?v=20261225-17"/, "ai/index.html should cache-bust retrieve.js");
+assert.ok(!aiHtml.includes("20261225-16"), "ai/index.html should bump cache-busters from 20261225-16 to 20261225-17");
+assert.ok(!aiHtml.includes("20261225-15"), "ai/index.html should not keep older cache-busters");
 assert.ok(!aiHtml.includes("20261225-14"), "ai/index.html should not keep older cache-busters");
 assert.ok(!aiHtml.includes("20261225-13"), "ai/index.html should not keep older cache-busters");
 assert.ok(!aiHtml.includes("20261225-12"), "ai/index.html should not keep older cache-busters");
@@ -760,6 +764,15 @@ assert.ok(!aiApp.slice(runLocalStart, runLocalEnd).includes("saveSuccessfulAiHis
 assert.match(aiCss, /\.history-panel\s*\{/);
 assert.match(aiCss, /\.history-panel > summary\s*\{[\s\S]*display:\s*block/);
 assert.match(aiCss, /\.history-query\s*\{[\s\S]*-webkit-line-clamp:\s*2/);
+const renderHistoryStart = aiApp.indexOf("function renderHistoryPanel()");
+const renderHistoryEnd = aiApp.indexOf("function findHistoryEntry(");
+assert.ok(renderHistoryStart >= 0 && renderHistoryEnd > renderHistoryStart, "renderHistoryPanel should remain in ai/app.js");
+const renderHistorySrc = aiApp.slice(renderHistoryStart, renderHistoryEnd);
+assert.ok(!renderHistorySrc.includes("entry.model"), "history cards should not render the stored model name");
+assert.ok(!renderHistorySrc.includes("gemini-3.5-flash-lite"), "history card rendering should not include gemini-3.5-flash-lite");
+assert.ok(!renderHistorySrc.includes("模型："), "history card rendering should not include 模型：");
+assert.match(renderHistorySrc, /history-time/);
+assert.match(renderHistorySrc, /photoNote/);
 
 function loadHistoryHelpersFromApp(seed) {
   const start = aiApp.indexOf("var HISTORY_LIMIT = 30");
@@ -884,6 +897,8 @@ assert.match(exportText, /僅存文字與推薦結果，不含照片。/);
 assert.match(exportText, /查詢：紀錄 30/);
 assert.match(exportText, /AI 總結：摘要 30/);
 assert.ok(!exportText.includes("data:image"), "txt export must not include photo data URLs");
+assert.ok(!exportText.includes("gemini-3.5-flash-lite"), "txt export must not include the model name");
+assert.ok(!exportText.includes("模型："), "txt export must not include 模型：");
 assert.equal(
   historyHelpers.historyExportFilename(new Date("2026-12-25T12:00:00")),
   "pscure-ai-history-20261225.txt"
@@ -901,6 +916,8 @@ assert.match(copied, /查詢：晚上睡不著/);
 assert.match(copied, /含望診照（舌象照片、臉部／氣色照片）/);
 assert.match(copied, /1\. 失眠/);
 assert.match(copied, /理由：對準失眠。/);
+assert.ok(!copied.includes("gemini-3.5-flash-lite"), "copied history text must not include the model name");
+assert.ok(!copied.includes("模型："), "copied history text must not include 模型：");
 
 historyHelpers.clearHistoryEntries();
 assert.equal(historyHelpers.loadHistory().length, 0);

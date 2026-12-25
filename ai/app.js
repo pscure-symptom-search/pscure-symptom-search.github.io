@@ -822,7 +822,6 @@
     entry = sanitizeHistoryEntry(entry);
     var lines = [];
     lines.push("時間：" + formatHistoryTimestamp(entry.createdAt));
-    if (entry.model) lines.push("模型：" + entry.model);
     lines.push("查詢：" + (entry.query || "（無）"));
     var photoNote = photoNoteText(entry.photoLabels);
     if (photoNote) lines.push(photoNote);
@@ -949,7 +948,6 @@
         '<article class="history-entry" data-history-id="' + escapeHtml(entry.id) + '">' +
           '<div class="history-meta">' +
             '<span class="history-time">' + escapeHtml(formatHistoryTimestamp(entry.createdAt)) + "</span>" +
-            (entry.model ? '<span class="badge">' + escapeHtml(entry.model) + "</span>" : "") +
             (photoNote ? '<span class="badge">' + escapeHtml(photoNote) + "</span>" : "") +
           "</div>" +
           '<p class="history-query">' + escapeHtml(truncateHistoryQuery(entry.query)) + "</p>" +
