@@ -27,11 +27,12 @@ jobs:
 
       - name: Assemble static site
         run: |
-          mkdir -p _site/css _site/js _site/data
+          mkdir -p _site/css _site/js _site/data _site/ai
           cp index.html 404.html favicon.svg icon-192-green-v3.png icon-512-green-v3.png manifest.webmanifest .nojekyll _site/
           cp css/app.css _site/css/
           cp js/zh.js js/synonyms.js js/search.js js/app.js _site/js/
           cp data/products.json _site/data/
+          cp -R ai/. _site/ai/
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

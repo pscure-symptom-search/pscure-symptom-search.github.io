@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2b4470">
+  <meta name="description" content="屏山 AI 選品個人版：以本機快速篩選搭配 Gemini，從最新公開商品目錄挑選合適品項。">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="robots" content="noindex,nofollow">
+  <title>屏山 AI 選品（個人版）</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div class="app">
+    <header class="hero">
+      <div class="brand-row">
+        <div>
+          <div class="brand-kicker"><span></span>個人工具・不上架首頁</div>
+          <h1>屏山 AI 選品</h1>
+          <p class="subtitle">個人版・Gemini 模型輔助</p>
+        </div>
+        <div class="status-pill missing" id="status-pill">API Key 未設定<br>商品載入中…</div>
+      </div>
+    </header>
+
+    <section class="panel query-panel">
+      <div class="field-label">
+        <label for="query">症狀、個案筆記或關鍵字</label>
+        <button class="tiny-btn" id="clear-query" type="button">清除</button>
+      </div>
+      <textarea id="query" rows="6" placeholder="可貼上完整描述，例如：這兩天腰痠背痛、晚上睡不著又有點頭痛"></textarea>
+
+      <div class="filter-bar">
+        <label class="toggle">
+          <input id="exclude-baihua" type="checkbox" checked>
+          排除百花齊放區
+        </label>
+        <div class="pool-row">
+          <label for="pool-size">候選池</label>
+          <select id="pool-size">
+            <option value="60">60 筆送給 AI 篩選</option>
+            <option value="100" selected>100 筆送給 AI 篩選</option>
+            <option value="150">150 筆送給 AI 篩選</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="primary-btn" id="run-ai" type="button">AI 智慧選品</button>
+        <button class="secondary-btn" id="run-local" type="button">只看快速篩選</button>
+      </div>
+    </section>
+
+    <details class="drawer" id="prompt-drawer">
+      <summary>提示詞設定（System Prompt）</summary>
+      <div class="drawer-body">
+        <div class="preset-bar">
+          <select id="preset-select" aria-label="提示詞範本"></select>
+          <button class="ghost-btn compact" id="save-preset" type="button">新增／另存範本</button>
+          <button class="ghost-btn compact" id="delete-preset" type="button">刪除範本</button>
+          <button class="ghost-btn compact" id="reset-prompt" type="button">重設為預設提示詞</button>
+        </div>
+        <div class="prompt-actions hidden" id="preset-name-row">
+          <input id="preset-name" type="text" maxlength="40" placeholder="範本名稱，例如：夜間失眠加強">
+          <button class="secondary-btn" id="confirm-preset" type="button">儲存範本</button>
+        </div>
+        <textarea id="system-prompt" rows="12" aria-label="系統提示詞"></textarea>
+        <p class="note">提示詞會自動儲存在這支手機的瀏覽器本機，重新整理後仍會保留。</p>
+      </div>
+    </details>
+
+    <details class="drawer" id="settings-drawer">
+      <summary>API 與模型設定（Settings）</summary>
+      <div class="drawer-body">
+        <div class="settings-grid">
+          <label for="api-key">Gemini API Key</label>
+          <div class="key-row">
+            <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="貼上你的 Gemini API Key">
+            <button class="ghost-btn compact" id="toggle-key" type="button">顯示</button>
+          </div>
+        </div>
+        <p class="note">API Key 僅儲存在你手機的瀏覽器本機，不會上傳到任何伺服器。申請金鑰：<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">https://aistudio.google.com/apikey</a></p>
+
+        <div class="settings-grid">
+          <label for="model-select">模型</label>
+          <select id="model-select">
+            <option value="gemini-2.5-flash">gemini-2.5-flash（預設・速度快、免費額度高）</option>
+            <option value="gemini-2.5-pro">gemini-2.5-pro（深度推理）</option>
+            <option value="gemini-2.0-flash">gemini-2.0-flash（備用）</option>
+            <option value="custom">custom（自訂模型名稱）</option>
+          </select>
+          <input id="custom-model" class="hidden" type="text" placeholder="例如 gemini-2.5-flash-lite" aria-label="自訂模型名稱">
+        </div>
+
+        <div class="temp-row">
+          <label for="temperature">Temperature：<span id="temp-value">0.3</span></label>
+          <input id="temperature" type="range" min="0" max="1" step="0.1" value="0.3">
+        </div>
+        <div class="chip-row" id="temp-chips">
+          <button class="chip" type="button" data-temp="0.2">穩定精準 0.2</button>
+          <button class="chip active" type="button" data-temp="0.3">預設 0.3</button>
+          <button class="chip" type="button" data-temp="0.4">均衡 0.4</button>
+          <button class="chip" type="button" data-temp="0.7">彈性 0.7</button>
+        </div>
+
+        <div class="result-tools">
+          <button class="secondary-btn" id="test-connection" type="button">測試連線</button>
+        </div>
+        <div class="feedback" id="test-feedback" role="status"></div>
+      </div>
+    </details>
+
+    <p class="status-line" id="status-line">請輸入症狀描述後，先用快速篩選查看候選，或直接請 AI 選品。</p>
+    <div id="result-tools" class="result-tools hidden">
+      <button class="copy-btn" id="copy-all" type="button">一鍵複製全部推薦品名</button>
+    </div>
+    <div class="tabs hidden" id="result-tabs">
+      <button class="tab active" type="button" data-tab="ai">AI 推薦</button>
+      <button class="tab" type="button" data-tab="local">快速篩選候選清單</button>
+    </div>
+    <main id="results" aria-live="polite"></main>
+
+    <footer class="footer">
+      <p>本頁僅供個人查找參考，結果依公開商品名稱與說明及模型判斷產生，不能取代專業醫療診斷或治療建議。</p>
+      <p id="footer-updated">資料更新時間：載入中…</p>
+    </footer>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="../js/zh.js"></script>
+  <script src="../js/synonyms.js"></script>
+  <script src="../js/search.js"></script>
+  <script src="retrieve.js"></script>
+  <script src="gemini.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
