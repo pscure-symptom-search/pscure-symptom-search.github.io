@@ -253,7 +253,7 @@ button, .link-btn {
   gap: 8px;
 }
 
-.chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .chip {
   min-height: 38px;
   padding: 6px 12px;
