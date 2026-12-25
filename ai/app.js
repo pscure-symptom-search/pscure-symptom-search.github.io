@@ -289,7 +289,7 @@
       "<br>" + (state.catalog ? ("已載入 " + count + " 項商品") : "商品載入中…");
   }
 
-  var AI_TIMEOUT_MS = 60000;
+  var AI_TIMEOUT_MS = 90000;
   var TEST_TIMEOUT_MS = 30000;
 
   function setBusy(busy) {
@@ -643,7 +643,7 @@
 
     setBusy(true);
     if (els.statusLine) {
-      els.statusLine.textContent = "已完成快速篩選，正在請 Gemini 從 " + retrieval.candidates.length + " 筆候選中選品…（最多等待 60 秒）";
+      els.statusLine.textContent = "已完成快速篩選，正在請 Gemini 從 " + retrieval.candidates.length + " 筆候選中選品…（最多等待 90 秒）";
     }
     var body = window.PscureAiGemini.buildGenerateBody({
       model: model,
@@ -674,7 +674,7 @@
         if (els.statusLine) {
           els.statusLine.textContent = reason === "user"
             ? "已取消本次 AI 查詢。"
-            : "連線逾時（超過 60 秒無回應），已自動解鎖按鈕。可再試一次或切換模型。";
+            : "連線逾時（超過 90 秒無回應），已自動解鎖按鈕。可再試一次或切換模型。";
         }
       } else if (els.statusLine) {
         els.statusLine.textContent = (err && err.message) || "AI 選品失敗，已保留快速篩選候選清單。";
