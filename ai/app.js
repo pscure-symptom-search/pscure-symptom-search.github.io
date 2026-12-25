@@ -77,8 +77,7 @@
     resultTabs: document.getElementById("result-tabs"),
     results: document.getElementById("results"),
     footerUpdated: document.getElementById("footer-updated"),
-    toast: document.getElementById("toast"),
-    cancelQuery: document.getElementById("cancel-query")
+    toast: document.getElementById("toast")
   };
 
   function loadJson(key, fallback) {
@@ -296,10 +295,6 @@
     if (els.runAi) els.runAi.disabled = busy;
     if (els.runLocal) els.runLocal.disabled = busy;
     if (els.testConnection) els.testConnection.disabled = busy;
-    if (els.cancelQuery) {
-      els.cancelQuery.disabled = !busy;
-      els.cancelQuery.classList.toggle("hidden", !busy);
-    }
   }
 
   function clearAbortTimer() {
@@ -365,23 +360,6 @@
 
   function wasAborted(req, err) {
     return !!((req && req.signal && req.signal.aborted) || (err && err.name === "AbortError"));
-  }
-
-  function cancelQuery() {
-    if (!state.busy) return;
-    var kind = state.activeRequestKind;
-    if (!abortActiveRequest("user")) {
-      setBusy(false);
-      return;
-    }
-    // 實際的狀態訊息與解鎖由該請求的 catch / finally 處理；
-    // 若請求沒有回應中止，這裡先解鎖避免按鈕卡住。
-    if (kind === "test") {
-      if (els.testFeedback) {
-        els.testFeedback.className = "feedback show";
-        els.testFeedback.textContent = "已取消本次連線測試。";
-      }
-    }
   }
 
   function currentOptions() {
@@ -605,7 +583,7 @@
 
     setBusy(true);
     if (els.statusLine) {
-      els.statusLine.textContent = "已完成快速篩選，正在請 Gemini 從 " + retrieval.candidates.length + " 筆候選中選品…（最多等待 60 秒，可按「取消查詢」中止）";
+      els.statusLine.textContent = "已完成快速篩選，正在請 Gemini 從 " + retrieval.candidates.length + " 筆候選中選品…（最多等待 60 秒）";
     }
     var body = window.PscureAiGemini.buildGenerateBody({
       model: model,
@@ -716,7 +694,6 @@
     if (els.poolSize) els.poolSize.addEventListener("change", persistSettings);
     if (els.runLocal) els.runLocal.addEventListener("click", runLocal);
     if (els.runAi) els.runAi.addEventListener("click", runAi);
-    if (els.cancelQuery) els.cancelQuery.addEventListener("click", cancelQuery);
 
     if (els.presetSelect) {
       els.presetSelect.addEventListener("change", function () {

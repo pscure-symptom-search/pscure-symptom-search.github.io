@@ -203,22 +203,6 @@ button, .link-btn {
   background: var(--brand-soft);
   color: var(--brand-dark);
 }
-.cancel-btn {
-  grid-column: 1 / -1;
-  width: 100%;
-  min-height: 46px;
-  padding: 10px 14px;
-  border-radius: 12px;
-  border: 1px solid #b45309;
-  background: #fff7ed;
-  color: #9a3412;
-  font-weight: 800;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
-}
 .ghost-btn, .link-btn, .tiny-btn {
   background: #fff;
   color: var(--brand-dark);
