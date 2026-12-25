@@ -450,13 +450,9 @@
           searchReasons: searchReasons,
           nameHit: !!(existing && existing.nameHit),
           keywords: keywords,
-          matchReason: formatMatchReason({
-            keywords: keywords,
-            searchReasons: searchReasons,
-            reasons: reasons,
-            nameHit: !!(existing && existing.nameHit),
-            supplements: [reason]
-          }),
+          matchReason: existing && existing.matchReason
+            ? appendSupplement(existing.matchReason, reason)
+            : reason,
           injected: true,
           injectKind: injectKind
         });
@@ -575,9 +571,17 @@
       var score = row.score + coverage * 8000;
       if (row.nameHit) score += 200000;
       if (String(productName(row.product)).indexOf("華佗") !== -1) score -= 1200;
+      var extractedTerms = extracted.keywords.map(function (kw) { return kw.term; });
       var displayKeywords = row.keywords.filter(function (kw) {
-        return !(extracted.raw && kw === extracted.raw && extracted.raw.length > 12);
+        if (!kw) return false;
+        if (extracted.raw && kw === extracted.raw && extracted.raw.length > 12) return false;
+        return extractedTerms.indexOf(kw) !== -1 || /^\d+$/.test(kw);
       });
+      if (!displayKeywords.length) {
+        displayKeywords = row.keywords.filter(function (kw) {
+          return !(extracted.raw && kw === extracted.raw && extracted.raw.length > 12);
+        });
+      }
       return toCandidate(row.product, {
         score: score,
         reasons: row.reasons.concat(row.searchReasons),
