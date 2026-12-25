@@ -161,6 +161,10 @@ textarea { resize: vertical; min-height: 128px; }
   font-weight: 700;
 }
 
+.settings-grid, .temp-row {
+  margin-top: 12px;
+}
+
 .actions {
   display: grid;
   grid-template-columns: 1fr;
@@ -236,12 +240,12 @@ button, .link-btn {
 }
 
 .note {
-  margin: 8px 0 0;
+  margin: 8px 0 12px;
   color: var(--muted);
   font-size: 13px;
 }
 
-.note a { color: var(--brand); font-weight: 700; }
+.note a { color: var(--brand); font-weight: 700; word-break: break-all; }
 
 .key-row {
   display: grid;
@@ -307,6 +311,9 @@ button, .link-btn {
   margin: 0 0 8px;
   font-size: 18px;
   line-height: 1.35;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
 }
 .summary-card p { margin: 0; }
 
@@ -316,7 +323,7 @@ button, .link-btn {
   justify-content: center;
   min-width: 28px;
   height: 28px;
-  margin-right: 8px;
+  flex: 0 0 auto;
   border-radius: 999px;
   background: var(--brand);
   color: #fff;

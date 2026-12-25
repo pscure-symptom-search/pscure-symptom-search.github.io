@@ -98,10 +98,36 @@
   function loadPromptStore() {
     var store = loadJson(STORAGE.prompts, null);
     if (!store || !Array.isArray(store.presets) || !store.presets.length) return defaultPromptStore();
+    var hasDefault = store.presets.some(function (item) { return item.id === "default"; });
+    if (!hasDefault) {
+      store.presets.unshift({ id: "default", name: "預設提示詞", text: DEFAULT_PROMPT });
+    } else {
+      store.presets.forEach(function (item) {
+        if (item.id === "default") {
+          item.name = "預設提示詞";
+          item.text = DEFAULT_PROMPT;
+        }
+      });
+    }
     if (!store.presets.some(function (item) { return item.id === store.activeId; })) {
       store.activeId = store.presets[0].id;
     }
     return store;
+  }
+
+  function forkDefaultIfNeeded() {
+    if (state.promptStore.activeId !== "default") return;
+    var working = null;
+    for (var i = 0; i < state.promptStore.presets.length; i++) {
+      if (state.promptStore.presets[i].id === "working") working = state.promptStore.presets[i];
+    }
+    if (!working) {
+      working = { id: "working", name: "自訂提示詞", text: els.systemPrompt.value };
+      state.promptStore.presets.push(working);
+    }
+    working.text = els.systemPrompt.value;
+    state.promptStore.activeId = "working";
+    renderPresetSelect();
   }
 
   function activePreset() {
@@ -262,7 +288,7 @@
     return (
       '<article class="card" data-id="' + escapeHtml(product.id || item.id) + '">' +
         '<div class="pid">編號 ' + escapeHtml(product.id || item.id) + "</div>" +
-        "<h2>" + rank + escapeHtml(name) + "</h2>" +
+        "<h2>" + rank + "<span>" + escapeHtml(name) + "</span></h2>" +
         '<div class="badges">' +
           '<span class="' + zoneClass + '">' + escapeHtml(zone) + "</span>" +
           (category ? '<span class="badge">' + escapeHtml(category) + "</span>" : "") +
@@ -451,6 +477,11 @@
     els.clearQuery.addEventListener("click", function () {
       els.query.value = "";
       persistSettings();
+      state.retrieval = null;
+      state.aiResult = null;
+      state.tab = "ai";
+      els.statusLine.textContent = "請輸入症狀描述後，先用快速篩選查看候選，或直接請 AI 選品。";
+      renderResults();
       els.query.focus();
     });
     els.query.addEventListener("input", persistSettings);
@@ -460,12 +491,15 @@
     els.runAi.addEventListener("click", runAi);
 
     els.presetSelect.addEventListener("change", function () {
-      activePreset().text = els.systemPrompt.value;
+      if (state.promptStore.activeId !== "default") {
+        activePreset().text = els.systemPrompt.value;
+      }
       state.promptStore.activeId = els.presetSelect.value;
       persistPrompts();
-      els.systemPrompt.value = activePreset().text;
+      els.systemPrompt.value = state.promptStore.activeId === "default" ? DEFAULT_PROMPT : activePreset().text;
     });
     els.systemPrompt.addEventListener("input", function () {
+      forkDefaultIfNeeded();
       activePreset().text = els.systemPrompt.value;
       persistPrompts();
     });
@@ -503,9 +537,13 @@
       showToast("已刪除範本");
     });
     els.resetPrompt.addEventListener("click", function () {
-      activePreset().text = DEFAULT_PROMPT;
+      state.promptStore.activeId = "default";
+      var preset = activePreset();
+      preset.text = DEFAULT_PROMPT;
+      preset.name = "預設提示詞";
       els.systemPrompt.value = DEFAULT_PROMPT;
       persistPrompts();
+      renderPresetSelect();
       showToast("已重設為預設提示詞");
     });
 
