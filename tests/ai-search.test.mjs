@@ -345,14 +345,21 @@ assert.match(aiHtml, /自動納入脊骨／筋骨正位候選/);
 assert.match(aiHtml, /id="include-poju"/);
 assert.match(aiHtml, /自動納入破局陣法候選/);
 assert.match(aiHtml, /id="exclude-baihua"/);
-assert.match(aiHtml, /href="app\.css\?v=20261225-10"/, "ai/index.html should cache-bust app.css");
-assert.match(aiHtml, /src="gemini\.js\?v=20261225-10"/, "ai/index.html should cache-bust gemini.js");
-assert.match(aiHtml, /src="app\.js\?v=20261225-10"/, "ai/index.html should cache-bust app.js");
-assert.match(aiHtml, /src="\.\.\/js\/zh\.js\?v=20261225-10"/, "ai/index.html should cache-bust zh.js");
-assert.match(aiHtml, /src="\.\.\/js\/synonyms\.js\?v=20261225-10"/, "ai/index.html should cache-bust synonyms.js");
-assert.match(aiHtml, /src="\.\.\/js\/search\.js\?v=20261225-10"/, "ai/index.html should cache-bust search.js");
-assert.match(aiHtml, /src="retrieve\.js\?v=20261225-10"/, "ai/index.html should cache-bust retrieve.js");
-assert.ok(!aiHtml.includes("20261225-9"), "ai/index.html should bump cache-busters from 20261225-9 to 20261225-10");
+assert.match(aiHtml, /id="pool-size"/);
+const poolSelectMatch = aiHtml.match(/<select id="pool-size">([\s\S]*?)<\/select>/);
+assert.ok(poolSelectMatch, "pool-size dropdown should exist");
+const poolOptionValues = [...poolSelectMatch[1].matchAll(/<option value="([^"]+)"/g)].map((match) => match[1]);
+assert.deepEqual(poolOptionValues, ["80", "100", "150"], "pool-size options should be 80, 100, and 150");
+assert.match(poolSelectMatch[1], /<option value="80" selected>80 筆送給 AI 篩選<\/option>/);
+assert.ok(!aiHtml.includes('value="60"'), "retired 60-item pool size should be removed from the dropdown");
+assert.match(aiHtml, /href="app\.css\?v=20261225-11"/, "ai/index.html should cache-bust app.css");
+assert.match(aiHtml, /src="gemini\.js\?v=20261225-11"/, "ai/index.html should cache-bust gemini.js");
+assert.match(aiHtml, /src="app\.js\?v=20261225-11"/, "ai/index.html should cache-bust app.js");
+assert.match(aiHtml, /src="\.\.\/js\/zh\.js\?v=20261225-11"/, "ai/index.html should cache-bust zh.js");
+assert.match(aiHtml, /src="\.\.\/js\/synonyms\.js\?v=20261225-11"/, "ai/index.html should cache-bust synonyms.js");
+assert.match(aiHtml, /src="\.\.\/js\/search\.js\?v=20261225-11"/, "ai/index.html should cache-bust search.js");
+assert.match(aiHtml, /src="retrieve\.js\?v=20261225-11"/, "ai/index.html should cache-bust retrieve.js");
+assert.ok(!aiHtml.includes("20261225-10"), "ai/index.html should bump cache-busters from 20261225-10 to 20261225-11");
 assert.match(aiHtml, /點選補充體感（幫助 AI 區分寒熱虛實）：/);
 assert.match(aiHtml, /class="clue-bar"/);
 [
@@ -382,6 +389,46 @@ assert.ok(
 );
 
 const aiApp = fs.readFileSync(path.join(root, "ai/app.js"), "utf8");
+assert.match(aiApp, /limit: Number\(els\.poolSize && els\.poolSize\.value\) \|\| 80/);
+assert.match(aiApp, /function restoredPoolSize\(/);
+assert.match(aiApp, /if \(saved === "60"\) saved = "80"/);
+assert.match(aiApp, /els\.poolSize\.value = restoredPoolSize\(\)/);
+assert.ok(!aiApp.includes('localStorage.getItem(STORAGE.poolSize) || "100"'), "pool size restore should no longer fall back to 100");
+
+function restorePoolSizeFromApp(savedPoolSize) {
+  const start = aiApp.indexOf("function restoredPoolSize()");
+  const end = aiApp.indexOf("function restoreSettings()");
+  assert.ok(start >= 0 && end > start, "restoredPoolSize should remain in ai/app.js");
+  const store = {};
+  if (savedPoolSize != null) store["pscure-ai.poolSize"] = savedPoolSize;
+  const sandbox = {
+    localStorage: {
+      getItem(key) {
+        return Object.prototype.hasOwnProperty.call(store, key) ? store[key] : null;
+      },
+      setItem(key, value) {
+        store[key] = String(value);
+      }
+    }
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(
+    [
+      'var STORAGE = { poolSize: "pscure-ai.poolSize" };',
+      aiApp.slice(start, end),
+      "this.restoredPoolSize = restoredPoolSize;",
+      "this.store = null;"
+    ].join("\n"),
+    sandbox
+  );
+  return { value: sandbox.restoredPoolSize(), saved: store["pscure-ai.poolSize"] };
+}
+
+assert.deepEqual(restorePoolSizeFromApp(null), { value: "80", saved: "80" }, "missing pool size should default to 80");
+assert.deepEqual(restorePoolSizeFromApp("60"), { value: "80", saved: "80" }, "saved pool size 60 should upgrade to 80");
+assert.deepEqual(restorePoolSizeFromApp("100"), { value: "100", saved: "100" }, "saved pool size 100 should stay 100");
+assert.deepEqual(restorePoolSizeFromApp("150"), { value: "150", saved: "150" }, "saved pool size 150 should stay 150");
+assert.deepEqual(restorePoolSizeFromApp("999"), { value: "80", saved: "80" }, "invalid pool size should fall back to 80");
 assert.match(aiApp, /var DEFAULT_PROMPT_NAME = "預設提示詞"/);
 assert.match(aiApp, /你是「屏山 AI 選品（個人版）」的選品助理。使用者會提供症狀描述、個案筆記或關鍵字，以及一份從公開商品目錄快速篩選出的候選清單。/);
 assert.match(aiApp, /請嚴格遵守：/);
