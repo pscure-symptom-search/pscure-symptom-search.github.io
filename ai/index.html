@@ -12,7 +12,7 @@
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="app.css?v=20261225-9">
+  <link rel="stylesheet" href="app.css?v=20261225-10">
 </head>
 <body>
   <div class="app">
@@ -32,7 +32,24 @@
         <label for="query">症狀、個案筆記或關鍵字</label>
         <button class="tiny-btn" id="clear-query" type="button">清除</button>
       </div>
-      <textarea id="query" rows="6" placeholder="可貼上完整描述，例如：這兩天腰痠背痛、晚上睡不著又有點頭痛"></textarea>
+      <textarea id="query" rows="6" placeholder="可貼上完整描述，例如：這兩天腰痠背痛、晚上睡不著又有點頭痛。也可補充寒熱、有無汗、痰涕顏色等體感"></textarea>
+
+      <div class="clue-bar" id="clue-bar">
+        <p class="clue-label">點選補充體感（幫助 AI 區分寒熱虛實）：</p>
+        <button type="button" class="clue-chip" data-clue="怕冷無汗" aria-pressed="false">怕冷無汗</button>
+        <button type="button" class="clue-chip" data-clue="怕冷有汗" aria-pressed="false">怕冷有汗</button>
+        <button type="button" class="clue-chip" data-clue="發熱咽痛" aria-pressed="false">發熱咽痛</button>
+        <button type="button" class="clue-chip" data-clue="清涕白痰" aria-pressed="false">清涕白痰</button>
+        <button type="button" class="clue-chip" data-clue="黃涕黃痰" aria-pressed="false">黃涕黃痰</button>
+        <button type="button" class="clue-chip" data-clue="口渴喜冷飲" aria-pressed="false">口渴喜冷飲</button>
+        <button type="button" class="clue-chip" data-clue="口淡喜熱飲" aria-pressed="false">口淡喜熱飲</button>
+        <button type="button" class="clue-chip" data-clue="手腳冰冷" aria-pressed="false">手腳冰冷</button>
+        <button type="button" class="clue-chip" data-clue="口苦煩躁" aria-pressed="false">口苦煩躁</button>
+        <button type="button" class="clue-chip" data-clue="脹氣便軟" aria-pressed="false">脹氣便軟</button>
+        <button type="button" class="clue-chip" data-clue="容易疲倦" aria-pressed="false">容易疲倦</button>
+        <button type="button" class="clue-chip" data-clue="睡不好易醒" aria-pressed="false">睡不好易醒</button>
+        <button type="button" class="clue-chip" data-clue="壓力大情緒悶" aria-pressed="false">壓力大情緒悶</button>
+      </div>
 
       <div class="filter-bar">
         <div class="toggle-row">
@@ -145,11 +162,11 @@
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="../js/zh.js?v=20261225-9"></script>
-  <script src="../js/synonyms.js?v=20261225-9"></script>
-  <script src="../js/search.js?v=20261225-9"></script>
-  <script src="retrieve.js?v=20261225-9"></script>
-  <script src="gemini.js?v=20261225-9"></script>
-  <script src="app.js?v=20261225-9"></script>
+  <script src="../js/zh.js?v=20261225-10"></script>
+  <script src="../js/synonyms.js?v=20261225-10"></script>
+  <script src="../js/search.js?v=20261225-10"></script>
+  <script src="retrieve.js?v=20261225-10"></script>
+  <script src="gemini.js?v=20261225-10"></script>
+  <script src="app.js?v=20261225-10"></script>
 </body>
 </html>
