@@ -3,7 +3,6 @@
     apiKey: "pscure-ai.apiKey",
     model: "pscure-ai.model",
     customModel: "pscure-ai.customModel",
-    detectedModels: "pscure-ai.detectedModels",
     thinkingLevel: "pscure-ai.thinkingLevel",
     excludeBaihua: "pscure-ai.excludeBaihua",
     includeSpine: "pscure-ai.includeSpine",
@@ -20,7 +19,7 @@
     "請嚴格遵守：",
     "1. 先分析使用者的症狀、病程、部位、伴隨表現與可能需求，再從候選清單挑選最適合的商品。",
     "2. 只能從候選清單中挑選，必須使用清單裡的原始 id 與品名；嚴禁發明、改寫、合併或臆造任何商品名稱。",
-    "3. 挑選 5 到 10 項；若真正相關的不足 5 項，就少選，不要用無關商品湊數。",
+    "3. 挑選 12 到 15 項，讓使用者有較多選擇；若真正相關的不足 12 項，就少選，不要用無關商品湊數。",
     "4. 依相關性由高到低排序，priority 從 1 開始，數字越小越優先。",
     "5. 若同一主題同時有一般版本與「華佗」版本（品名含「華佗」），除非使用者明確要求華佗、雲端華佗或華佗校正，否則優先選擇非華佗版本。",
     "6. 每項用 1 到 2 句繁體中文說明推薦理由，理由要對準使用者描述，不要空泛套話。",
@@ -64,7 +63,6 @@
     thinkingLevel: document.getElementById("thinking-level"),
     thinkingControls: document.getElementById("thinking-controls"),
     testConnection: document.getElementById("test-connection"),
-    detectModels: document.getElementById("detect-models"),
     testFeedback: document.getElementById("test-feedback"),
     settingsDrawer: document.getElementById("settings-drawer"),
     statusLine: document.getElementById("status-line"),
@@ -214,7 +212,7 @@
   }
 
   function defaultModel() {
-    return geminiApi().DEFAULT_MODEL || "gemini-3.8-flash";
+    return geminiApi().DEFAULT_MODEL || "gemini-3.5-flash-lite";
   }
 
   function defaultThinkingLevel() {
@@ -243,57 +241,23 @@
     }
   }
 
-  function knownModelValues() {
-    var values = Object.create(null);
-    Array.prototype.forEach.call(els.modelSelect.options, function (opt) {
-      values[opt.value] = true;
-    });
-    return values;
-  }
-
-  function populateDetectedModels(ids, selected) {
-    var previous = els.modelSelect.querySelector('optgroup[label="此金鑰可用模型"]');
-    if (previous) previous.parentNode.removeChild(previous);
-    ids = ids || [];
-    if (ids.length) {
-      var group = document.createElement("optgroup");
-      group.label = "此金鑰可用模型";
-      ids.forEach(function (id) {
-        var option = document.createElement("option");
-        option.value = id;
-        option.textContent = id;
-        group.appendChild(option);
-      });
-      var customOption = els.modelSelect.querySelector('option[value="custom"]');
-      els.modelSelect.insertBefore(group, customOption);
-    }
-    if (selected && knownModelValues()[selected]) {
-      els.modelSelect.value = selected;
-    }
-    els.customModel.classList.toggle("hidden", els.modelSelect.value !== "custom");
-    syncGenerationControlsUi();
-  }
-
   function restoreModelSelection(savedModel, savedCustom) {
     var Gemini = geminiApi();
-    var model = Gemini.migrateSavedModel(savedModel || defaultModel()) || defaultModel();
+    var model = Gemini.resolveSavedPickerModel
+      ? Gemini.resolveSavedPickerModel(savedModel || defaultModel())
+      : (Gemini.migrateSavedModel(savedModel || defaultModel()) || defaultModel());
     var custom = Gemini.migrateSavedModel(savedCustom || "");
     els.customModel.value = custom;
-    var detected = loadJson(STORAGE.detectedModels, []);
-    if (!Array.isArray(detected)) detected = [];
-    populateDetectedModels(detected, model);
-    if (model === "custom" || !knownModelValues()[model]) {
-      if (model && model !== "custom" && !knownModelValues()[model]) {
-        els.customModel.value = custom || model;
-        els.modelSelect.value = "custom";
-      } else {
-        els.modelSelect.value = knownModelValues()[model] ? model : defaultModel();
-      }
+    if (model === "custom") {
+      els.modelSelect.value = "custom";
+    } else if (Gemini.isCuratedModel ? Gemini.isCuratedModel(model) : (model === "gemini-3.5-flash-lite" || model === "gemini-3.6-flash" || model === "gemini-3.8-flash")) {
+      els.modelSelect.value = model;
     } else {
+      model = defaultModel();
       els.modelSelect.value = model;
     }
     els.customModel.classList.toggle("hidden", els.modelSelect.value !== "custom");
-    if (savedModel && model !== savedModel) localStorage.setItem(STORAGE.model, els.modelSelect.value);
+    if (savedModel && els.modelSelect.value !== savedModel) localStorage.setItem(STORAGE.model, els.modelSelect.value);
     if (savedCustom && custom !== savedCustom) localStorage.setItem(STORAGE.customModel, custom);
     syncGenerationControlsUi();
   }
@@ -312,7 +276,6 @@
     els.runAi.disabled = busy;
     els.runLocal.disabled = busy;
     els.testConnection.disabled = busy;
-    els.detectModels.disabled = busy;
   }
 
   function currentOptions() {
@@ -337,6 +300,7 @@
   }
 
   function restoreSettings() {
+    localStorage.removeItem("pscure-ai.detectedModels");
     els.apiKey.value = localStorage.getItem(STORAGE.apiKey) || "";
     restoreModelSelection(localStorage.getItem(STORAGE.model), localStorage.getItem(STORAGE.customModel));
     var thinking = localStorage.getItem(STORAGE.thinkingLevel);
@@ -489,18 +453,6 @@
     });
   }
 
-  function modelsFetch(apiKey) {
-    var Gemini = geminiApi();
-    return fetch(Gemini.modelsListUrl(), {
-      method: "GET",
-      headers: Gemini.apiHeaders(apiKey)
-    }).then(function (res) {
-      return res.json().catch(function () { return {}; }).then(function (payload) {
-        return { ok: res.ok, status: res.status, payload: payload };
-      });
-    });
-  }
-
   function runAi() {
     var retrieval = retrieveNow();
     if (!retrieval) return;
@@ -577,10 +529,6 @@
       if (!res.ok) {
         var message = window.PscureAiGemini.explainApiError(res.payload, res.status);
         els.testFeedback.className = "feedback show err";
-        if (res.status === 404) {
-          els.testFeedback.textContent = message + " 正在自動偵測此金鑰可用模型…";
-          return detectAvailableModels({ from404: true, prefix: message });
-        }
         els.testFeedback.textContent = message;
         return;
       }
@@ -592,51 +540,6 @@
       els.testFeedback.textContent = "連線失敗，請檢查網路後再試。";
     }).then(function () {
       setBusy(false);
-    });
-  }
-
-  function detectAvailableModels(options) {
-    options = options || {};
-    var apiKey = (els.apiKey.value || "").trim();
-    els.testFeedback.className = "feedback show";
-    if (!apiKey) {
-      els.testFeedback.classList.add("err");
-      els.testFeedback.textContent = "請先貼上 Gemini API Key，再偵測可用模型。";
-      return Promise.resolve();
-    }
-    persistSettings();
-    if (!options.from404) {
-      els.testFeedback.className = "feedback show";
-      els.testFeedback.textContent = "正在偵測此金鑰可用模型…";
-      setBusy(true);
-    }
-    return modelsFetch(apiKey).then(function (res) {
-      if (!res.ok) {
-        els.testFeedback.className = "feedback show err";
-        var fail = window.PscureAiGemini.explainApiError(res.payload, res.status);
-        els.testFeedback.textContent = options.prefix ? (options.prefix + " " + fail) : fail;
-        return;
-      }
-      var ids = window.PscureAiGemini.filterGenerateContentModels(res.payload);
-      saveJson(STORAGE.detectedModels, ids);
-      populateDetectedModels(ids, currentModel() || els.modelSelect.value);
-      els.testFeedback.className = "feedback show " + (ids.length ? "ok" : "err");
-      var summary = ids.length
-        ? ("已偵測到 " + ids.length + " 個可用文字模型，已加入模型清單。")
-        : "這組金鑰沒有偵測到可用的文字生成模型。";
-      if (options.from404) {
-        els.testFeedback.className = "feedback show err";
-        els.testFeedback.textContent = (options.prefix || "找不到這個模型名稱。") +
-          " 請按「偵測可用模型」或改選清單中的模型。" +
-          (ids.length ? (" " + summary) : "");
-      } else {
-        els.testFeedback.textContent = summary;
-      }
-    }).catch(function () {
-      els.testFeedback.className = "feedback show err";
-      els.testFeedback.textContent = (options.prefix ? options.prefix + " " : "") + "偵測可用模型失敗，請檢查網路後再試。";
-    }).then(function () {
-      if (!options.from404) setBusy(false);
     });
   }
 
@@ -736,9 +639,6 @@
     });
     els.thinkingLevel.addEventListener("change", persistSettings);
     els.testConnection.addEventListener("click", testConnection);
-    els.detectModels.addEventListener("click", function () {
-      detectAvailableModels();
-    });
 
     els.resultTabs.addEventListener("click", function (ev) {
       var btn = ev.target.closest("[data-tab]");

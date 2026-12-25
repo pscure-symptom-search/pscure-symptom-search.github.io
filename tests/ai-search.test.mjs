@@ -134,6 +134,25 @@ const notInPool = Gemini.matchRecommendations(
 assert.equal(notInPool.recommendations.length, 0);
 assert.equal(notInPool.discarded[0].reason, "not-in-candidates");
 
+const twentyPool = retrieval.candidates.slice(0, 20);
+assert.ok(twentyPool.length >= 15, "candidate pool should be large enough to validate 15-20 recommendations");
+const twentyParsed = Gemini.parseAndValidate(
+  {
+    summary: "測試可回傳 15 到 20 項推薦。",
+    recommendations: twentyPool.map((item, idx) => ({
+      id: item.id,
+      name: item.name,
+      reason: "對準使用者描述的推薦理由，確認不會被截成少於 15 項。",
+      priority: idx + 1
+    }))
+  },
+  catalog,
+  twentyPool
+);
+assert.equal(twentyParsed.ok, true);
+assert.equal(twentyParsed.recommendations.length, twentyPool.length, "parser must keep at least 15-20 valid recommendations");
+assert.ok(twentyParsed.recommendations.length >= 15);
+
 const badJson = Gemini.parseAndValidate("這不是 JSON", catalog, headachePool);
 assert.equal(badJson.ok, false);
 
@@ -161,7 +180,8 @@ assert.ok(leakedKeyError.length < 280, "friendly error plus technical suffix sho
 
 const notFoundError = Gemini.explainApiError({ error: { message: "models/gemini-2.5-flash is not found for API version v1beta" } }, 404);
 assert.match(notFoundError, /找不到這個模型/);
-assert.match(notFoundError, /偵測可用模型/);
+assert.match(notFoundError, /改選清單中的模型/);
+assert.ok(!notFoundError.includes("偵測可用模型"), "404 errors should not mention the removed model detection button");
 assert.match(notFoundError, /（HTTP 404：/);
 assert.ok(notFoundError.includes("gemini-2.5-flash"));
 
@@ -181,6 +201,12 @@ assert.equal(body.generationConfig.responseMimeType, "application/json");
 assert.equal(body.generationConfig.temperature, 0.3);
 assert.equal(body.systemInstruction.parts[0].text, "系統提示");
 assert.equal(body.generationConfig.responseSchema, Gemini.RESPONSE_SCHEMA);
+assert.equal("maxItems" in Gemini.RESPONSE_SCHEMA.properties.recommendations, false, "recommendation schema must not cap the list below 15 items");
+assert.ok(
+  !body.generationConfig.maxOutputTokens || body.generationConfig.maxOutputTokens >= 4096,
+  "generate requests must allow enough output tokens for 15 recommendations with reasons"
+);
+assert.ok(body.generationConfig.maxOutputTokens >= 8192, "default generate maxOutputTokens should leave room for 15-20 recommendations");
 
 const bodyWithoutTemp = Gemini.buildGenerateBody({
   systemPrompt: "系統提示",
@@ -189,13 +215,27 @@ const bodyWithoutTemp = Gemini.buildGenerateBody({
 assert.equal(bodyWithoutTemp.generationConfig.responseMimeType, "application/json");
 assert.equal("temperature" in bodyWithoutTemp.generationConfig, false, "temperature should stay optional");
 
-assert.equal(Gemini.DEFAULT_MODEL, "gemini-3.8-flash");
+assert.equal(Gemini.DEFAULT_MODEL, "gemini-3.5-flash-lite");
 assert.equal(Gemini.DEFAULT_THINKING_LEVEL, "low");
-assert.equal(Gemini.migrateSavedModel("gemini-2.5-flash"), "gemini-3.8-flash");
-assert.equal(Gemini.migrateSavedModel("gemini-2.0-flash"), "gemini-3.8-flash");
-assert.equal(Gemini.migrateSavedModel("gemini-2.5-pro"), "gemini-3.8-flash");
+assert.equal(Gemini.migrateSavedModel("gemini-2.5-flash"), "gemini-3.5-flash-lite");
+assert.equal(Gemini.migrateSavedModel("gemini-2.0-flash"), "gemini-3.5-flash-lite");
+assert.equal(Gemini.migrateSavedModel("gemini-2.5-pro"), "gemini-3.5-flash-lite");
 assert.equal(Gemini.migrateSavedModel("gemini-3.6-flash"), "gemini-3.6-flash");
 assert.equal(Gemini.migrateSavedModel(""), "");
+assert.equal(Gemini.isCuratedModel("gemini-3.5-flash-lite"), true);
+assert.equal(Gemini.isCuratedModel("gemini-3.6-flash"), true);
+assert.equal(Gemini.isCuratedModel("gemini-3.8-flash"), true);
+assert.equal(Gemini.isCuratedModel("custom"), false);
+assert.equal(Gemini.isCuratedModel("gemini-2.5-flash"), false);
+assert.equal(Gemini.resolveSavedPickerModel("gemini-3.5-flash-lite"), "gemini-3.5-flash-lite");
+assert.equal(Gemini.resolveSavedPickerModel("gemini-3.6-flash"), "gemini-3.6-flash");
+assert.equal(Gemini.resolveSavedPickerModel("gemini-3.8-flash"), "gemini-3.8-flash");
+assert.equal(Gemini.resolveSavedPickerModel("custom"), "custom");
+assert.equal(Gemini.resolveSavedPickerModel("gemini-2.5-flash"), "gemini-3.5-flash-lite");
+assert.equal(Gemini.resolveSavedPickerModel("gemini-2.5-flash-lite"), "gemini-3.5-flash-lite");
+assert.equal(Gemini.resolveSavedPickerModel("gemini-3.1-pro-preview"), "gemini-3.5-flash-lite");
+assert.equal(Gemini.resolveSavedPickerModel("gemini-flash-latest"), "gemini-3.5-flash-lite");
+assert.equal(Gemini.resolveSavedPickerModel(""), "gemini-3.5-flash-lite");
 assert.equal(Gemini.usesThinkingLevel("gemini-3.8-flash"), true);
 assert.equal(Gemini.usesThinkingLevel("gemini-3.6-flash"), true);
 assert.equal(Gemini.usesThinkingLevel("gemini-3.5-flash-lite"), false);
@@ -212,6 +252,7 @@ const flash38Body = Gemini.buildGenerateBody({
 });
 assert.equal("temperature" in flash38Body.generationConfig, false, "gemini-3.8-flash must omit deprecated temperature");
 assert.deepEqual(flash38Body.generationConfig.thinkingConfig, { thinkingLevel: "low" });
+assert.ok(flash38Body.generationConfig.maxOutputTokens >= 8192, "thinking models still need enough output tokens for 15 recommendations");
 
 const flash38DefaultThinking = Gemini.buildGenerateBody({
   model: "gemini-3.8-flash",
@@ -258,46 +299,33 @@ assert.equal(
 );
 assert.ok(!generateUrl.includes("?key="), "generateContent URL must not put the API key in the query string");
 assert.ok(!generateUrl.includes("key="), "generateContent URL must not include a key parameter");
-assert.equal(
-  Gemini.modelsListUrl(),
-  "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100"
-);
+assert.equal(typeof Gemini.modelsListUrl, "undefined", "models list helper should be removed with model detection");
+assert.equal(typeof Gemini.filterGenerateContentModels, "undefined", "detected-model filter should be removed with model detection");
 assert.deepEqual(Gemini.apiHeaders("AQ.example-key"), { "x-goog-api-key": "AQ.example-key" });
 assert.equal(Gemini.apiHeaders("AQ.example-key", { "Content-Type": "application/json" })["x-goog-api-key"], "AQ.example-key");
 
-const filteredModels = Gemini.filterGenerateContentModels({
-  models: [
-    { name: "models/gemini-3.5-flash-lite", supportedGenerationMethods: ["generateContent"] },
-    { name: "models/gemini-3.6-flash", supportedGenerationMethods: ["generateContent", "countTokens"] },
-    { name: "models/gemini-embedding-001", supportedGenerationMethods: ["embedContent"] },
-    { name: "models/text-embedding-004", supportedGenerationMethods: ["generateContent"] },
-    { name: "models/imagen-3.0-generate-002", supportedGenerationMethods: ["generateContent"] },
-    { name: "models/veo-3.0-generate-preview", supportedGenerationMethods: ["generateContent"] },
-    { name: "models/gemini-2.5-flash-preview-tts", supportedGenerationMethods: ["generateContent"] },
-    { name: "models/gemini-2.5-flash-native-audio-preview", supportedGenerationMethods: ["generateContent"] },
-    { name: "models/gemini-2.0-flash-live-001", supportedGenerationMethods: ["generateContent"] },
-    { name: "models/gemini-2.0-flash-preview-image-generation", supportedGenerationMethods: ["generateContent"] },
-    { name: "models/gemini-2.5-flash-transcribe", supportedGenerationMethods: ["generateContent"] },
-    { name: "models/gemini-3.8-flash", supportedGenerationMethods: ["generateContent"] },
-    { name: "models/gemini-3.8-flash", supportedGenerationMethods: ["generateContent"] }
-  ]
-});
-assert.deepEqual(filteredModels, ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"]);
-
 const aiHtml = fs.readFileSync(path.join(root, "ai/index.html"), "utf8");
-assert.match(aiHtml, /gemini-3\.5-flash-lite（快速免費）/);
-assert.match(aiHtml, /gemini-3\.6-flash（均衡穩定）/);
-assert.match(aiHtml, /gemini-3\.8-flash（預設・省費又快）/);
-assert.match(aiHtml, /<option value="gemini-3\.8-flash" selected>/);
+assert.match(aiHtml, /gemini-3\.5-flash-lite（預設・免費最穩）/);
+assert.match(aiHtml, /gemini-3\.6-flash（均衡進階）/);
+assert.match(aiHtml, /gemini-3\.8-flash（深度推理・免費層較易塞車）/);
+assert.match(aiHtml, /<option value="gemini-3\.5-flash-lite" selected>/);
 assert.match(aiHtml, /自訂模型名稱/);
-assert.match(aiHtml, /例如 gemini-3\.8-flash/);
+assert.match(aiHtml, /例如 gemini-3\.5-flash-lite/);
+const modelSelectMatch = aiHtml.match(/<select id="model-select">([\s\S]*?)<\/select>/);
+assert.ok(modelSelectMatch, "model-select dropdown should exist");
+const modelOptionValues = [...modelSelectMatch[1].matchAll(/<option value="([^"]+)"/g)].map((match) => match[1]);
+assert.deepEqual(
+  modelOptionValues,
+  ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash", "custom"],
+  "model-select should keep only the 3 curated models plus custom"
+);
 assert.match(aiHtml, /id="thinking-level"/);
 assert.match(aiHtml, /思考等級（Thinking Level）/);
 assert.match(aiHtml, /low（低：推薦，省費又快）/);
 assert.match(aiHtml, /medium（中：預設深度）/);
 assert.match(aiHtml, /high（高：深度推理）/);
 assert.match(aiHtml, /<option value="low" selected>/);
-assert.match(aiHtml, /id="thinking-controls"/);
+assert.match(aiHtml, /id="thinking-controls" class="hidden"/);
 assert.ok(
   /id="thinking-controls"[\s\S]*id="thinking-level"[\s\S]*thinking-hint/.test(aiHtml),
   "thinking-controls should wrap the Thinking Level select and hint"
@@ -308,7 +336,8 @@ assert.ok(!aiHtml.includes('id="temp-value"'), "Temperature value label should b
 assert.ok(!aiHtml.includes('id="temperature-controls"'), "Temperature controls container should be removed from the settings UI");
 assert.ok(!/Temperature：/.test(aiHtml), "Temperature UI label should not appear in the settings HTML");
 assert.ok(!aiHtml.includes("穩定精準 0.2"), "Temperature preset chips should not remain in the settings HTML");
-assert.match(aiHtml, /id="detect-models"/);
+assert.ok(!aiHtml.includes('id="detect-models"'), "detect available models button should be removed");
+assert.ok(!aiHtml.includes("偵測可用模型"), "detect available models copy should be removed from the settings HTML");
 assert.ok(!aiHtml.includes("gemini-2.5-flash"), "retired Gemini 2.5 models should not remain in the picker HTML");
 assert.ok(!aiHtml.includes("gemini-2.5-pro"), "retired Gemini 2.5 Pro should not remain in the picker HTML");
 assert.match(aiHtml, /id="include-spine"/);
@@ -323,7 +352,8 @@ assert.match(aiApp, /你是「屏山 AI 選品（個人版）」的選品助理�
 assert.match(aiApp, /請嚴格遵守：/);
 assert.match(aiApp, /1\. 先分析使用者的症狀、病程、部位、伴隨表現與可能需求，再從候選清單挑選最適合的商品。/);
 assert.match(aiApp, /2\. 只能從候選清單中挑選，必須使用清單裡的原始 id 與品名；嚴禁發明、改寫、合併或臆造任何商品名稱。/);
-assert.match(aiApp, /3\. 挑選 5 到 10 項；若真正相關的不足 5 項，就少選，不要用無關商品湊數。/);
+assert.match(aiApp, /3\. 挑選 12 到 15 項，讓使用者有較多選擇；若真正相關的不足 12 項，就少選，不要用無關商品湊數。/);
+assert.ok(!aiApp.includes("挑選 5 到 10 項"), "default prompt should no longer ask for only 5 to 10 recommendations");
 assert.match(aiApp, /4\. 依相關性由高到低排序，priority 從 1 開始，數字越小越優先。/);
 assert.match(aiApp, /5\. 若同一主題同時有一般版本與「華佗」版本（品名含「華佗」），除非使用者明確要求華佗、雲端華佗或華佗校正，否則優先選擇非華佗版本。/);
 assert.match(aiApp, /6\. 每項用 1 到 2 句繁體中文說明推薦理由，理由要對準使用者描述，不要空泛套話。/);
@@ -339,8 +369,22 @@ assert.ok(!aiApp.includes("PREVIOUS_DEFAULT_PROMPTS"), "public app.js must not k
 assert.match(aiApp, /pscure-ai\.includeSpine/);
 assert.match(aiApp, /pscure-ai\.includePoju/);
 assert.match(aiApp, /pscure-ai\.thinkingLevel/);
+assert.match(aiApp, /DEFAULT_MODEL \|\| "gemini-3\.5-flash-lite"/);
 assert.match(aiApp, /gemini-3\.8-flash/);
 assert.match(aiApp, /DEFAULT_THINKING_LEVEL \|\| "low"/);
+assert.match(aiApp, /localStorage\.removeItem\("pscure-ai\.detectedModels"\)/);
+assert.match(aiApp, /resolveSavedPickerModel/);
+assert.ok(!aiApp.includes("detectAvailableModels"), "app.js should not keep model detection logic");
+assert.ok(!aiApp.includes("detect-models"), "app.js should not bind the removed detect-models button");
+assert.ok(!aiApp.includes("populateDetectedModels"), "app.js should not inject detected models into the dropdown");
+assert.ok(!aiApp.includes("modelsListUrl"), "app.js should not call the models list endpoint");
+assert.ok(!aiApp.includes("filterGenerateContentModels"), "app.js should not filter a detected model list");
+assert.ok(!aiApp.includes("偵測可用模型"), "app.js should not mention the removed detection button");
+assert.ok(
+  aiApp.indexOf("function restoreSettings()") < aiApp.indexOf('localStorage.removeItem("pscure-ai.detectedModels")') &&
+    aiApp.indexOf('localStorage.removeItem("pscure-ai.detectedModels")') < aiApp.indexOf("function retrieveNow()"),
+  "restoreSettings should clear any previously cached detected model list"
+);
 assert.match(aiApp, /thinkingLevel: currentThinkingLevel\(\)/);
 assert.match(aiApp, /buildTestConnectionBody\(model, currentThinkingLevel\(\)\)/);
 assert.ok(!/generationConfig:\s*\{\s*temperature:\s*0/.test(aiApp), "test connection should not hardcode temperature for every model");
