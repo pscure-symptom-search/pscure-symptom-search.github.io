@@ -140,6 +140,28 @@ assert.match(
   /找不到這個模型/
 );
 
+const leakedKeyError = Gemini.explainApiError({
+  error: { message: "API key not valid: AQ.TestSecretKeyValue123456 and AIzaSyDummyKeyValue1234567890" }
+}, 401);
+assert.match(leakedKeyError, /API Key 無效/);
+assert.match(leakedKeyError, /（HTTP 401：/);
+assert.ok(!leakedKeyError.includes("AQ.TestSecretKeyValue123456"), "error text must not echo authorization keys");
+assert.ok(!leakedKeyError.includes("AIzaSyDummyKeyValue1234567890"), "error text must not echo standard API keys");
+assert.ok(leakedKeyError.length < 280, "friendly error plus technical suffix should stay screenshot-friendly");
+
+const notFoundError = Gemini.explainApiError({ error: { message: "models/gemini-2.5-flash is not found for API version v1beta" } }, 404);
+assert.match(notFoundError, /找不到這個模型/);
+assert.match(notFoundError, /偵測可用模型/);
+assert.match(notFoundError, /（HTTP 404：/);
+assert.ok(notFoundError.includes("gemini-2.5-flash"));
+
+const longError = Gemini.explainApiError({
+  error: { message: "x".repeat(200) }
+}, 500);
+const suffixMatch = longError.match(/（HTTP 500：[^）]+）/);
+assert.ok(suffixMatch, "technical suffix should be appended");
+assert.ok(suffixMatch[0].length <= 122, "technical suffix should be truncated to about 120 characters");
+
 const body = Gemini.buildGenerateBody({
   systemPrompt: "系統提示",
   userText: "使用者內容",
@@ -148,7 +170,64 @@ const body = Gemini.buildGenerateBody({
 assert.equal(body.generationConfig.responseMimeType, "application/json");
 assert.equal(body.generationConfig.temperature, 0.3);
 assert.equal(body.systemInstruction.parts[0].text, "系統提示");
-assert.ok(Gemini.endpointUrl("gemini-2.5-flash", "abc").includes("gemini-2.5-flash"));
+assert.equal(body.generationConfig.responseSchema, Gemini.RESPONSE_SCHEMA);
+
+const bodyWithoutTemp = Gemini.buildGenerateBody({
+  systemPrompt: "系統提示",
+  userText: "使用者內容"
+});
+assert.equal(bodyWithoutTemp.generationConfig.responseMimeType, "application/json");
+assert.equal("temperature" in bodyWithoutTemp.generationConfig, false, "temperature should stay optional");
+
+assert.equal(Gemini.DEFAULT_MODEL, "gemini-3.5-flash-lite");
+assert.equal(Gemini.migrateSavedModel("gemini-2.5-flash"), "gemini-3.5-flash-lite");
+assert.equal(Gemini.migrateSavedModel("gemini-2.0-flash"), "gemini-3.5-flash-lite");
+assert.equal(Gemini.migrateSavedModel("gemini-2.5-pro"), "gemini-3.8-flash");
+assert.equal(Gemini.migrateSavedModel("gemini-3.6-flash"), "gemini-3.6-flash");
+assert.equal(Gemini.migrateSavedModel(""), "");
+
+const generateUrl = Gemini.endpointUrl("gemini-3.5-flash-lite");
+assert.equal(
+  generateUrl,
+  "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"
+);
+assert.ok(!generateUrl.includes("?key="), "generateContent URL must not put the API key in the query string");
+assert.ok(!generateUrl.includes("key="), "generateContent URL must not include a key parameter");
+assert.equal(
+  Gemini.modelsListUrl(),
+  "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100"
+);
+assert.deepEqual(Gemini.apiHeaders("AQ.example-key"), { "x-goog-api-key": "AQ.example-key" });
+assert.equal(Gemini.apiHeaders("AQ.example-key", { "Content-Type": "application/json" })["x-goog-api-key"], "AQ.example-key");
+
+const filteredModels = Gemini.filterGenerateContentModels({
+  models: [
+    { name: "models/gemini-3.5-flash-lite", supportedGenerationMethods: ["generateContent"] },
+    { name: "models/gemini-3.6-flash", supportedGenerationMethods: ["generateContent", "countTokens"] },
+    { name: "models/gemini-embedding-001", supportedGenerationMethods: ["embedContent"] },
+    { name: "models/text-embedding-004", supportedGenerationMethods: ["generateContent"] },
+    { name: "models/imagen-3.0-generate-002", supportedGenerationMethods: ["generateContent"] },
+    { name: "models/veo-3.0-generate-preview", supportedGenerationMethods: ["generateContent"] },
+    { name: "models/gemini-2.5-flash-preview-tts", supportedGenerationMethods: ["generateContent"] },
+    { name: "models/gemini-2.5-flash-native-audio-preview", supportedGenerationMethods: ["generateContent"] },
+    { name: "models/gemini-2.0-flash-live-001", supportedGenerationMethods: ["generateContent"] },
+    { name: "models/gemini-2.0-flash-preview-image-generation", supportedGenerationMethods: ["generateContent"] },
+    { name: "models/gemini-2.5-flash-transcribe", supportedGenerationMethods: ["generateContent"] },
+    { name: "models/gemini-3.8-flash", supportedGenerationMethods: ["generateContent"] },
+    { name: "models/gemini-3.8-flash", supportedGenerationMethods: ["generateContent"] }
+  ]
+});
+assert.deepEqual(filteredModels, ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"]);
+
+const aiHtml = fs.readFileSync(path.join(root, "ai/index.html"), "utf8");
+assert.match(aiHtml, /gemini-3\.5-flash-lite（預設・快速免費）/);
+assert.match(aiHtml, /gemini-3\.6-flash（均衡穩定）/);
+assert.match(aiHtml, /gemini-3\.8-flash（深度推理）/);
+assert.match(aiHtml, /自訂模型名稱/);
+assert.match(aiHtml, /例如 gemini-3\.5-flash-lite/);
+assert.match(aiHtml, /id="detect-models"/);
+assert.ok(!aiHtml.includes("gemini-2.5-flash"), "retired Gemini 2.5 models should not remain in the picker HTML");
+assert.ok(!aiHtml.includes("gemini-2.5-pro"), "retired Gemini 2.5 Pro should not remain in the picker HTML");
 
 console.log("ai search tests passed");
 console.log("paragraph keywords:", keywordTerms);

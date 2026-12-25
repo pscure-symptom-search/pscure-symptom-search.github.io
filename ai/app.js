@@ -3,6 +3,7 @@
     apiKey: "pscure-ai.apiKey",
     model: "pscure-ai.model",
     customModel: "pscure-ai.customModel",
+    detectedModels: "pscure-ai.detectedModels",
     temperature: "pscure-ai.temperature",
     excludeBaihua: "pscure-ai.excludeBaihua",
     poolSize: "pscure-ai.poolSize",
@@ -59,6 +60,7 @@
     tempValue: document.getElementById("temp-value"),
     tempChips: document.getElementById("temp-chips"),
     testConnection: document.getElementById("test-connection"),
+    detectModels: document.getElementById("detect-models"),
     testFeedback: document.getElementById("test-feedback"),
     settingsDrawer: document.getElementById("settings-drawer"),
     statusLine: document.getElementById("status-line"),
@@ -191,10 +193,71 @@
     });
   }
 
+  function geminiApi() {
+    return window.PscureAiGemini;
+  }
+
+  function defaultModel() {
+    return geminiApi().DEFAULT_MODEL || "gemini-3.5-flash-lite";
+  }
+
   function currentModel() {
     var selected = els.modelSelect.value;
     if (selected === "custom") return (els.customModel.value || "").trim();
     return selected;
+  }
+
+  function knownModelValues() {
+    var values = Object.create(null);
+    Array.prototype.forEach.call(els.modelSelect.options, function (opt) {
+      values[opt.value] = true;
+    });
+    return values;
+  }
+
+  function populateDetectedModels(ids, selected) {
+    var previous = els.modelSelect.querySelector('optgroup[label="此金鑰可用模型"]');
+    if (previous) previous.parentNode.removeChild(previous);
+    ids = ids || [];
+    if (ids.length) {
+      var group = document.createElement("optgroup");
+      group.label = "此金鑰可用模型";
+      ids.forEach(function (id) {
+        var option = document.createElement("option");
+        option.value = id;
+        option.textContent = id;
+        group.appendChild(option);
+      });
+      var customOption = els.modelSelect.querySelector('option[value="custom"]');
+      els.modelSelect.insertBefore(group, customOption);
+    }
+    if (selected && knownModelValues()[selected]) {
+      els.modelSelect.value = selected;
+    }
+    els.customModel.classList.toggle("hidden", els.modelSelect.value !== "custom");
+  }
+
+  function restoreModelSelection(savedModel, savedCustom) {
+    var Gemini = geminiApi();
+    var model = Gemini.migrateSavedModel(savedModel || defaultModel()) || defaultModel();
+    var custom = Gemini.migrateSavedModel(savedCustom || "");
+    els.customModel.value = custom;
+    var detected = loadJson(STORAGE.detectedModels, []);
+    if (!Array.isArray(detected)) detected = [];
+    populateDetectedModels(detected, model);
+    if (model === "custom" || !knownModelValues()[model]) {
+      if (model && model !== "custom" && !knownModelValues()[model]) {
+        els.customModel.value = custom || model;
+        els.modelSelect.value = "custom";
+      } else {
+        els.modelSelect.value = knownModelValues()[model] ? model : defaultModel();
+      }
+    } else {
+      els.modelSelect.value = model;
+    }
+    els.customModel.classList.toggle("hidden", els.modelSelect.value !== "custom");
+    if (savedModel && model !== savedModel) localStorage.setItem(STORAGE.model, els.modelSelect.value);
+    if (savedCustom && custom !== savedCustom) localStorage.setItem(STORAGE.customModel, custom);
   }
 
   function currentTemperature() {
@@ -224,6 +287,7 @@
     els.runAi.disabled = busy;
     els.runLocal.disabled = busy;
     els.testConnection.disabled = busy;
+    els.detectModels.disabled = busy;
   }
 
   function currentOptions() {
@@ -235,8 +299,8 @@
 
   function persistSettings() {
     localStorage.setItem(STORAGE.apiKey, els.apiKey.value || "");
-    localStorage.setItem(STORAGE.model, els.modelSelect.value);
-    localStorage.setItem(STORAGE.customModel, els.customModel.value || "");
+    localStorage.setItem(STORAGE.model, geminiApi().migrateSavedModel(els.modelSelect.value) || defaultModel());
+    localStorage.setItem(STORAGE.customModel, geminiApi().migrateSavedModel(els.customModel.value || ""));
     localStorage.setItem(STORAGE.temperature, String(currentTemperature()));
     localStorage.setItem(STORAGE.excludeBaihua, els.excludeBaihua.checked ? "1" : "0");
     localStorage.setItem(STORAGE.poolSize, els.poolSize.value);
@@ -245,9 +309,7 @@
 
   function restoreSettings() {
     els.apiKey.value = localStorage.getItem(STORAGE.apiKey) || "";
-    els.modelSelect.value = localStorage.getItem(STORAGE.model) || "gemini-2.5-flash";
-    els.customModel.value = localStorage.getItem(STORAGE.customModel) || "";
-    els.customModel.classList.toggle("hidden", els.modelSelect.value !== "custom");
+    restoreModelSelection(localStorage.getItem(STORAGE.model), localStorage.getItem(STORAGE.customModel));
     var temp = localStorage.getItem(STORAGE.temperature);
     els.temperature.value = temp == null ? "0.3" : temp;
     var exclude = localStorage.getItem(STORAGE.excludeBaihua);
@@ -372,10 +434,23 @@
   }
 
   function geminiFetch(model, apiKey, body) {
-    return fetch(window.PscureAiGemini.endpointUrl(model, apiKey), {
+    var Gemini = geminiApi();
+    return fetch(Gemini.endpointUrl(model), {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: Gemini.apiHeaders(apiKey, { "Content-Type": "application/json" }),
       body: JSON.stringify(body)
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (payload) {
+        return { ok: res.ok, status: res.status, payload: payload };
+      });
+    });
+  }
+
+  function modelsFetch(apiKey) {
+    var Gemini = geminiApi();
+    return fetch(Gemini.modelsListUrl(), {
+      method: "GET",
+      headers: Gemini.apiHeaders(apiKey)
     }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (payload) {
         return { ok: res.ok, status: res.status, payload: payload };
@@ -458,8 +533,13 @@
     };
     geminiFetch(model, apiKey, body).then(function (res) {
       if (!res.ok) {
+        var message = window.PscureAiGemini.explainApiError(res.payload, res.status);
         els.testFeedback.className = "feedback show err";
-        els.testFeedback.textContent = window.PscureAiGemini.explainApiError(res.payload, res.status);
+        if (res.status === 404) {
+          els.testFeedback.textContent = message + " 正在自動偵測此金鑰可用模型…";
+          return detectAvailableModels({ from404: true, prefix: message });
+        }
+        els.testFeedback.textContent = message;
         return;
       }
       var text = window.PscureAiGemini.extractTextFromApiResponse(res.payload) || "OK";
@@ -470,6 +550,51 @@
       els.testFeedback.textContent = "連線失敗，請檢查網路後再試。";
     }).then(function () {
       setBusy(false);
+    });
+  }
+
+  function detectAvailableModels(options) {
+    options = options || {};
+    var apiKey = (els.apiKey.value || "").trim();
+    els.testFeedback.className = "feedback show";
+    if (!apiKey) {
+      els.testFeedback.classList.add("err");
+      els.testFeedback.textContent = "請先貼上 Gemini API Key，再偵測可用模型。";
+      return Promise.resolve();
+    }
+    persistSettings();
+    if (!options.from404) {
+      els.testFeedback.className = "feedback show";
+      els.testFeedback.textContent = "正在偵測此金鑰可用模型…";
+      setBusy(true);
+    }
+    return modelsFetch(apiKey).then(function (res) {
+      if (!res.ok) {
+        els.testFeedback.className = "feedback show err";
+        var fail = window.PscureAiGemini.explainApiError(res.payload, res.status);
+        els.testFeedback.textContent = options.prefix ? (options.prefix + " " + fail) : fail;
+        return;
+      }
+      var ids = window.PscureAiGemini.filterGenerateContentModels(res.payload);
+      saveJson(STORAGE.detectedModels, ids);
+      populateDetectedModels(ids, currentModel() || els.modelSelect.value);
+      els.testFeedback.className = "feedback show " + (ids.length ? "ok" : "err");
+      var summary = ids.length
+        ? ("已偵測到 " + ids.length + " 個可用文字模型，已加入模型清單。")
+        : "這組金鑰沒有偵測到可用的文字生成模型。";
+      if (options.from404) {
+        els.testFeedback.className = "feedback show err";
+        els.testFeedback.textContent = (options.prefix || "找不到這個模型名稱。") +
+          " 請按「偵測可用模型」或改選清單中的模型。" +
+          (ids.length ? (" " + summary) : "");
+      } else {
+        els.testFeedback.textContent = summary;
+      }
+    }).catch(function () {
+      els.testFeedback.className = "feedback show err";
+      els.testFeedback.textContent = (options.prefix ? options.prefix + " " : "") + "偵測可用模型失敗，請檢查網路後再試。";
+    }).then(function () {
+      if (!options.from404) setBusy(false);
     });
   }
 
@@ -573,6 +698,9 @@
       persistSettings();
     });
     els.testConnection.addEventListener("click", testConnection);
+    els.detectModels.addEventListener("click", function () {
+      detectAvailableModels();
+    });
 
     els.resultTabs.addEventListener("click", function (ev) {
       var btn = ev.target.closest("[data-tab]");

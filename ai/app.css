@@ -193,7 +193,7 @@ button, .link-btn {
   background: var(--brand);
   color: #fff;
 }
-.primary-btn:disabled, .secondary-btn:disabled {
+.primary-btn:disabled, .secondary-btn:disabled, .ghost-btn:disabled {
   opacity: 0.55;
   cursor: wait;
 }
@@ -250,6 +250,11 @@ button, .link-btn {
 .key-row {
   display: grid;
   grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+.model-controls {
+  display: grid;
   gap: 8px;
 }
 
