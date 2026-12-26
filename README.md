@@ -40,13 +40,10 @@ python3 -m http.server 8080
 
 然後開啟 <http://127.0.0.1:8080/>。
 
-個人版 AI 選品在 `/ai/`，不會出現在首頁連結中。本機可開啟 <http://127.0.0.1:8080/ai/>。它會讀取同一份 `data/products.json` 與 `js/zh.js`、`js/synonyms.js`、`js/search.js`。Gemini API Key 只存在使用者瀏覽器的 `localStorage`。
-
 搜尋邏輯測試：
 
 ```bash
 node tests/search.test.mjs
-node tests/ai-search.test.mjs
 ```
 
 ## 手動同步
